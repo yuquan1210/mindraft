@@ -1,0 +1,47 @@
+[
+  {
+    "name": "unsupported version",
+    "document": "scene", "path": ["schema_version"], "value": 2,
+    "schema_valid": false, "error": "Unsupported scene"
+  },
+  {
+    "name": "manifest mismatch",
+    "document": "scene", "path": ["manifest_version"], "value": "2.0.0",
+    "schema_valid": true, "error": "incompatible asset manifest"
+  },
+  {
+    "name": "unreachable station",
+    "document": "scene", "path": ["room", "grid", 7], "value": "###########.####",
+    "schema_valid": true, "error": "Unreachable station"
+  },
+  {
+    "name": "unknown action",
+    "document": "scene", "path": ["script", 4], "value": {"action": "jump"},
+    "schema_valid": false, "error": "Unknown action"
+  },
+  {
+    "name": "off-station interaction",
+    "document": "scene", "path": ["script", 0], "value": {"action": "interact", "prop_id": "prop-desk", "interaction": "write", "seconds": 2},
+    "schema_valid": true, "error": "performed at the prop station"
+  },
+  {
+    "name": "interaction exceeds duration limit",
+    "document": "scene", "path": ["script", 1, "seconds"], "value": 11,
+    "schema_valid": false, "error": "Invalid action duration"
+  },
+  {
+    "name": "path outside asset directory",
+    "document": "manifest", "path": ["rooms", "studio", "src"], "value": "../studio.png",
+    "schema_valid": false, "error": "Expected a local PNG asset"
+  },
+  {
+    "name": "missing walk frames",
+    "document": "manifest", "path": ["characters", "resident", "animations", "walk"], "value": [],
+    "schema_valid": false, "error": "Invalid walk animation"
+  },
+  {
+    "name": "frame outside the sprite sheet",
+    "document": "manifest", "path": ["characters", "resident", "animations", "walk"], "value": [4],
+    "schema_valid": true, "error": "Invalid walk animation"
+  }
+]

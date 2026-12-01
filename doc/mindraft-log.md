@@ -7,9 +7,9 @@
 
 ## 项目状态
 
-**当前阶段**：Phase 1–3 ✅ 完成；2026-09-12 用户确认 API 配置与人工测试通过。核心流程复核已完成；下一步为 Phase 4A–4C 像素世界 MVP（未开始），原 Text Card 取消，Work Me / Home Me 延后（ADR-019）。
+**当前阶段**：Phase 1–3 ✅ 完成；2026-09-12 用户确认 API 配置与人工测试通过。核心流程复核已完成；Phase 4A.1 离线房间已通过 Chrome 验证，待 PR 审查，原 Text Card 取消，Work Me / Home Me 延后（ADR-019）。
 **实现方式**：Vibe-coding — AI 实现，人工审查 + 指挥
-**最后更新**：2026-09-12
+**最后更新**：2026-12-01
 
 ---
 
@@ -234,7 +234,7 @@
 | Phase 1：笔记处理核心 | ✅ 已完成 | 2026-07-26 | `process_notes.py`、`note_filter.py`、skill 系统、`memory.json` |
 | Phase 2：Dashboard MVP | ✅ 已完成 | 2026-08-05 | `analyze.py`、Dashboard HTML/JS、`serve.py` |
 | Phase 3：记忆系统完善 | ✅ 已完成人工验收 | 2026-09-12 | 记忆压缩、统一归档、MBTI 描述、Road Map |
-| Phase 4A：离线像素世界竖向原型 | ⬜ 未开始 | — | 单角色/房间、最小素材、manifest、Scene 契约、renderer 与示例循环 |
+| Phase 4A：离线像素世界竖向原型 | 🟡 4A.1 已通过浏览器验证，待审查 | 2026-12-01 | 单角色/房间、最小素材、manifest、Scene 契约、renderer 与示例循环 |
 | Phase 4B：记忆驱动场景行为 | ⬜ 未开始 | — | scene.py、导演 role/skill/schema、scene_state、缓存/导出/恢复 |
 | Phase 4C：有限增量进化 | ⬜ 未开始 | — | 稳定物件 id、有限新增、演化日志、端到端 MVP 验收 |
 | Phase 5：笔记关联与链接增强 | ⬜ MVP 后独立排期 | — | relationships、URL 摘要、关系图 |
@@ -872,3 +872,25 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 核对现有源码：尚无渲染器、scene_state、avatar_data 或变化量级函数；现有 BaseLLM、重试/校验、原子写入与 HTTP 服务可复用。查阅 KAPLAY 官方 API 确认 sprite/图集加载能力；引擎版本和素材仍需 4A 原型验证，未声称已完成渲染验证。
 - 本次仅调整计划文档和无效配置预留，不开始像素世界实现，不修改原始笔记，不执行 Git 状态变更操作。
 - 验证：45 项离线回归通过；Markdown 代码围栏、新阶段标题/锚点与 diff whitespace 检查通过。素材与引擎的浏览器实测列为 4A 门槛，本轮未实现或运行像素世界原型。
+
+
+### 2026-11-30 Phase 4A.1 离线房间原型
+
+- 定义 v1 Scene 与素材清单的 JSON Schema，加入 16×12 示例房间、单角色、四个预设槽位和两件道具。四张原创 PNG 随仓库分发，使用 CC0 1.0。
+- 基于固定顺序 BFS 编译剧本，检查素材版本、格子、槽位、站点可达性、交互和运行时长。示例循环约 13 秒，经书桌、茶桌、气泡后回到起点。
+- 增加独立 `/world-preview.html`，仅读取仓库里的示例和素材。当前预览用 Canvas 2D。KAPLAY 固定版本的下载受执行环境网络限制，尚待接入和验证。Dashboard 集成与暂停控制留待 4A.2。
+- 验证：Node 10 项通过，Python 契约测试 11 项通过。全量 Python 回归 55 项通过、2 项真实 API 测试跳过；1 项 HTTP 测试因 sandbox 禁止监听 localhost 失败，在 `main` 上可复现。独立空 vault 的 `--dry-run` 在连接失败后走摘要 fallback，未写分析业务文件。已提供 Chromium smoke 和前后截图脚本，浏览器实测待可启动服务的环境。
+
+
+### 2026-12-01 Phase 4A.1 接入固定 KAPLAY 依赖
+
+- 使用官方 npm 发布的 KAPLAY 3001.0.19 浏览器 ESM 构建，随仓库保存上游许可原文、下载出处和 SHA-256。预览通过同源动态导入加载引擎，由 KAPLAY 绘制背景、道具和角色；消息气泡沿用页面文字。依赖或图片加载失败时回到静态房间。
+- 用户在原 checkout 从 `main` 建立并切换到 `feature/phase-4a-offline-world`，迁入前一轮实现，后续依赖接入直接在该分支工作区进行。
+- 验证：Node 场景检查 10 项通过；Python 回归 55 项通过、2 项真实 API 测试跳过、1 项 localhost 测试因本会话不允许绑定端口而排除。确认引擎 ESM 可导入。浏览器 smoke 可自动启动合成数据服务，800px/1200px 的截图与浏览器运行结果待本地执行。
+
+
+### 2026-12-01 Phase 4A.1 浏览器验证
+
+- 使用 Playwright 驱动 Chrome，在 800px 和 1200px 视口验证独立预览。两个尺寸都显示角色和气泡、完成重复播放，并在角色图片缺失时显示静态房间。测试仅使用同源资源和合成数据。
+- 保存 [800px](screenshots/phase-4a1/world-preview-800.png) 与 [1200px](screenshots/phase-4a1/world-preview-1200.png) 截图供审查。Dashboard 集成与暂停/恢复保留在 4A.2。
+- 本轮 10 项 Node 场景测试和 58 项 Python 回归全部通过（含 localhost 和真实 API 测试）。隔离空 vault 的 `run.py --dry-run` 完成，未生成分析产物。
