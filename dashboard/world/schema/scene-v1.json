@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "manifest_version", "room", "character", "props", "description", "bubble", "script"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "manifest_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "description": {"$ref": "#/$defs/text"},
+    "bubble": {"$ref": "#/$defs/text"},
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "grid", "slots", "stations"],
+      "properties": {
+        "asset_id": {"$ref": "#/$defs/id"},
+        "grid": {
+          "type": "array", "minItems": 12, "maxItems": 12,
+          "items": {"type": "string", "minLength": 16, "maxLength": 16, "pattern": "^[.#]{16}$"}
+        },
+        "slots": {
+          "type": "object", "maxProperties": 8, "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {"$ref": "#/$defs/slot"}
+        },
+        "stations": {
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "prefixItems": [{"$ref": "#/$defs/x"}, {"$ref": "#/$defs/y"}]
+          }
+        }
+      }
+    },
+    "character": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "asset_id", "start"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "asset_id": {"$ref": "#/$defs/id"},
+        "start": {"$ref": "#/$defs/id"}
+      }
+    },
+    "props": {
+      "type": "array", "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "slot_id", "asset_id"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "slot_id": {"$ref": "#/$defs/id"},
+          "asset_id": {"$ref": "#/$defs/id"}
+        }
+      }
+    },
+    "script": {
+      "type": "array", "minItems": 1, "maxItems": 12,
+      "items": {"oneOf": [
+        {"$ref": "#/$defs/walk"}, {"$ref": "#/$defs/wait"},
+        {"$ref": "#/$defs/emote"}, {"$ref": "#/$defs/interact"}
+      ]}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "\\S"},
+    "id": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9_-]+$"},
+    "x": {"type": "integer", "minimum": 0, "maximum": 15},
+    "y": {"type": "integer", "minimum": 0, "maximum": 11},
+    "seconds": {"type": "number", "minimum": 0.5, "maximum": 10},
+    "slot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "x", "y", "width", "height", "station_id"],
+      "properties": {
+        "type": {"$ref": "#/$defs/id"},
+        "x": {"$ref": "#/$defs/x"}, "y": {"$ref": "#/$defs/y"},
+        "width": {"type": "integer", "minimum": 1, "maximum": 16},
+        "height": {"type": "integer", "minimum": 1, "maximum": 12},
+        "station_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    "walk": {
+      "type": "object", "additionalProperties": false, "required": ["action", "station_id"],
+      "properties": {"action": {"const": "walk_to"}, "station_id": {"$ref": "#/$defs/id"}}
+    },
+    "wait": {
+      "type": "object", "additionalProperties": false, "required": ["action", "seconds"],
+      "properties": {"action": {"const": "wait"}, "seconds": {"$ref": "#/$defs/seconds"}}
+    },
+    "emote": {
+      "type": "object", "additionalProperties": false, "required": ["action"],
+      "properties": {"action": {"const": "emote"}}
+    },
+    "interact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["action", "prop_id", "interaction", "seconds"],
+      "properties": {
+        "action": {"const": "interact"},
+        "prop_id": {"$ref": "#/$defs/id"}, "interaction": {"$ref": "#/$defs/id"},
+        "seconds": {"$ref": "#/$defs/seconds"}
+      }
+    }
+  }
+}

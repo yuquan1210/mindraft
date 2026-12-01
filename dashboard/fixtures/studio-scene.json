@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "manifest_version": "1.0.0",
+  "room": {
+    "asset_id": "studio",
+    "grid": [
+      "################",
+      "################",
+      "################",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "#..............#",
+      "################"
+    ],
+    "slots": {
+      "desk": {"type": "surface", "x": 2, "y": 4, "width": 3, "height": 2, "station_id": "at_desk"},
+      "tea": {"type": "surface", "x": 11, "y": 6, "width": 2, "height": 1, "station_id": "at_tea"},
+      "east_wall": {"type": "surface", "x": 11, "y": 3, "width": 2, "height": 2, "station_id": "at_east_wall"},
+      "west_corner": {"type": "surface", "x": 2, "y": 8, "width": 3, "height": 2, "station_id": "at_west_corner"}
+    },
+    "stations": {
+      "entrance": [7, 9],
+      "at_desk": [3, 6],
+      "at_tea": [11, 7],
+      "at_east_wall": [11, 5],
+      "at_west_corner": [3, 10]
+    }
+  },
+  "character": {"id": "resident", "asset_id": "resident", "start": "entrance"},
+  "props": [
+    {"id": "prop-desk", "slot_id": "desk", "asset_id": "writing_desk"},
+    {"id": "prop-tea", "slot_id": "tea", "asset_id": "tea_table"}
+  ],
+  "description": "在窗边写几行笔记，再泡一杯茶。",
+  "bubble": "今天就写到这里。",
+  "script": [
+    {"action": "walk_to", "station_id": "at_desk"},
+    {"action": "interact", "prop_id": "prop-desk", "interaction": "write", "seconds": 2},
+    {"action": "walk_to", "station_id": "at_tea"},
+    {"action": "interact", "prop_id": "prop-tea", "interaction": "sip", "seconds": 2},
+    {"action": "emote"},
+    {"action": "wait", "seconds": 1}
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "version": "1.0.0",
+  "tile_size": 16,
+  "rooms": {
+    "studio": {
+      "src": "studio.png",
+      "width": 256,
+      "height": 192
+    }
+  },
+  "characters": {
+    "resident": {
+      "src": "resident.png",
+      "frame_width": 16,
+      "frame_height": 24,
+      "frames": 4,
+      "animations": {
+        "idle": [0],
+        "walk": [1, 2],
+        "interact": [3],
+        "emote": [3]
+      }
+    }
+  },
+  "props": {
+    "writing_desk": {
+      "src": "desk.png",
+      "width": 48,
+      "height": 32,
+      "slot_type": "surface",
+      "interactions": ["write"]
+    },
+    "tea_table": {
+      "src": "tea.png",
+      "width": 32,
+      "height": 24,
+      "slot_type": "surface",
+      "interactions": ["sip"]
+    }
+  }
+}

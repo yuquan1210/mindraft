@@ -1,0 +1,67 @@
+:root {
+    color-scheme: dark;
+    color: #f0eadc;
+    background: #19231f;
+    font-family: system-ui, sans-serif;
+}
+
+body {
+    margin: 0;
+}
+
+.preview {
+    width: min(100% - 2.5rem, 42rem);
+    margin: 2.5rem auto;
+}
+
+.preview a {
+    color: #b4c9b2;
+    text-underline-offset: 0.25em;
+}
+
+.preview header {
+    margin: 1.75rem 0 1.25rem;
+}
+
+.preview h1 {
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    line-height: 1.15;
+    margin: 0.2em 0;
+}
+
+.preview p {
+    margin: 0.35rem 0;
+}
+
+.sample, #status {
+    color: #b4c9b2;
+    font-size: 0.875rem;
+}
+
+.world-stage {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: #1b2321;
+    border: 1px solid #42594b;
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.world-stage canvas,
+.world-stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+}
+
+.world-bubble {
+    position: absolute;
+    max-width: 70%;
+    padding: 0.3em 0.6em;
+    border-radius: 0.25rem;
+    background: #f0eadc;
+    color: #19231f;
+    font-size: clamp(0.75rem, 2.5vw, 1rem);
+    transform: translate(-75%, -110%);
+}
