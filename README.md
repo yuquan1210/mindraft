@@ -8,13 +8,17 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 当前已完成 Phase 1–3：笔记处理、Dashboard、两区记忆压缩和跨周快照。
 
-下一步是 **Phase 4 像素世界 MVP**，依次实现离线单角色/单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C）。像素世界直接替代原 Text Card 用户形象方案，已有性格侧写保留。4A.1 提供独立的离线房间预览。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
+**Phase 4 像素世界 MVP** 依次实现离线单角色/单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C）。4A 已把离线示例接入 Dashboard。4B 和 4C 将利用记忆改变角色行为和场景。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
 
-## 离线像素房间预览（4A.1）
+## Dashboard 离线像素房间（4A）
 
-安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`，打开 [房间预览](http://127.0.0.1:8765/world-preview.html)。如果修改过 `dashboard_port`，请用相应端口。页面会标记「离线示例」，角色依次走到书桌和茶桌，显示气泡，然后回到起点。示例素材随仓库提供，展示无需 API key、笔记或外网。预览加载仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
+安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`。Dashboard 首张卡片显示「窗边工作室」离线示例。角色依次走到书桌和茶桌，显示气泡，然后回到起点。可用按钮暂停和恢复，切到其他标签页时也会暂停，回到 Dashboard 后继续播放。系统开启「减少动态效果」时，示例默认暂停。
 
-[800px 预览截图](doc/screenshots/phase-4a1/world-preview-800.png) · [1200px 预览截图](doc/screenshots/phase-4a1/world-preview-1200.png)
+示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 后重启服务，即可隐藏 Dashboard 上的示例。也可以访问 [独立预览](http://127.0.0.1:8765/world-preview.html)。如果修改过 `dashboard_port`，请用相应端口。
+
+渲染使用仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
+
+[Dashboard 截图（800px、1200px、暂停及降级状态）](doc/screenshots/phase-4a2/)
 
 场景、素材清单及 v1 JSON Schema 位于 `dashboard/fixtures/`、`dashboard/assets/` 和 `dashboard/world/schema/`。素材来源和许可见 [素材说明](dashboard/assets/README.md)。
 
@@ -23,12 +27,12 @@ python -m pytest -q tests/test_world_contract.py
 node --test tests/world/scene.test.mjs
 ```
 
-浏览器验证使用 Playwright。从项目根目录运行以下命令。测试会自动启动本地服务并注入合成数据，在 800px 和 1200px 分别截图，检查示例重复播放以及角色图片缺失时的降级。
+浏览器验证使用 Playwright。下列命令会启动本地服务并注入合成数据，在 800px 和 1200px 验证 Dashboard 和独立预览，检查暂停、恢复、缺失数据、静态降级及渲染器重复更新。可加 `--soak` 验证连续播放 10 分钟。有本机 Chrome 时可用 `--channel chrome` 跳过 Chromium 下载。
 
 ```bash
 python -m pip install playwright
 python -m playwright install chromium
-python -m tests.world.browser_smoke --output /tmp/mindraft-4a1-screenshots
+python -m tests.world.browser_smoke --output /tmp/mindraft-4a-screenshots
 ```
 
 ## 环境要求

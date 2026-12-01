@@ -20,9 +20,13 @@
         identity: '自我',
     };
 
-    async function fetchJson(path) {
-        const res = await fetch(path + '?t=' + Date.now());
-        if (!res.ok) throw new Error(`${path} ${res.status}`);
+    async function fetchJson(path, options) {
+        const res = await fetch(path + '?t=' + Date.now(), options);
+        if (!res.ok) {
+            const error = new Error(`${path} ${res.status}`);
+            error.status = res.status;
+            throw error;
+        }
         return res.json();
     }
 
@@ -39,9 +43,23 @@
         });
     }
 
+    let runtimeTitle;
+    fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)})
+        .then(runtime => {
+            if (typeof runtime?.dashboard_title === 'string' && runtime.dashboard_title) {
+                runtimeTitle = runtime.dashboard_title;
+                titleEl.textContent = runtimeTitle;
+            }
+            const world = runtime?.pixel_world;
+            if (world?.enabled === true && world.renderer === 'pixel_world') {
+                return import('./world/dashboard.mjs').then(({showWorld}) => showWorld(world.fixture));
+            }
+        })
+        .catch(error => console.warn('Mindraft runtime configuration or world is unavailable', error));
+
     try {
         const config = await fetchJson('data/config.json');
-        titleEl.textContent = config.dashboard_title || 'Mindraft';
+        titleEl.textContent = runtimeTitle || config.dashboard_title || 'Mindraft';
 
         let summaries, stats, recentNotes;
         try {
@@ -153,10 +171,10 @@
             recentNotesSection.classList.remove('hidden');
         }
     } catch (err) {
-        console.error(err);
+        if (err.status !== 404) console.error(err);
         emptyState.classList.remove('hidden');
-        titleEl.textContent = 'Mindraft';
-        updatedEl.textContent = '加载失败：' + err.message;
+        titleEl.textContent = runtimeTitle || 'Mindraft';
+        updatedEl.textContent = err.status === 404 ? '' : '无法加载分析数据。';
     }
 
     function escapeHtml(text) {

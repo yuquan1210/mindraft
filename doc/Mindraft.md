@@ -211,8 +211,7 @@ mindraft/
 │   ├── style.css
 │   ├── app.js
 │   ├── renderers/                # 画像渲染插件（可替换）
-│   │   ├── base_renderer.js          # Phase 4A，最小生命周期接口
-│   │   └── pixel_world_renderer.js   # Phase 4A（Kaplay.js 像素小人世界）
+│   │   └── pixel_world_renderer.mjs  # Phase 4A（KAPLAY 像素小人世界）
 │   ├── vendor/                   # 前端依赖本地副本（Kaplay.js，Phase 4A）
 │   ├── assets/                   # 像素素材图集（最小示例入库，外部素材按许可，Phase 4A）
 │   │   └── assets_manifest.json  # 素材清单（AI 导演的可用资源目录）
@@ -254,7 +253,7 @@ mindraft/
 |--------|------|--------|
 | `notes_vault_path` | 笔记仓库本地路径 | `~/Developer/GitHub/notes-vault` |
 | `llm_provider` | 切换 LLM 的唯一入口 | `kimi \| openai \| anthropic \| deepseek` |
-| `pixel_world.enabled` / `pixel_world.renderer` | Phase 4A 待实现；控制世界展示与渲染器 | `true` / `pixel_world` |
+| `pixel_world.enabled` / `pixel_world.renderer` | 控制 Dashboard 的离线示例与渲染器 | `true` / `pixel_world` |
 | `memory.active_memory_token_threshold` | 触发记忆压缩的 token 阈值 | `1500` |
 | `memory.original_zone_tokens` | 原文区保留的最新观察 token 数（不参与浓缩） | `300` |
 | `memory.condensed_zone_token_budget` | 浓缩区子预算，超出则整体再浓缩 | `900` |
@@ -679,7 +678,7 @@ active_memory 分两个区（2026-08-18 grilling 第二轮决策）：
 | `{vault}/.mindraft/scene_state.json` | `schema_version`、`revision`、`input_hash`、manifest 版本、稳定角色 id、当前房间/物件、剧本、状态文本、生成时间、追加式 `evolution_log` |
 | `dashboard/data/scene.json` | 仅渲染需要的当前状态与版本/说明，不含历史记忆、原笔记、API key、完整演化日志 |
 | `scripts/scene.py`（规划） | 输入摘要、触发判断、调用导演、校验、在副本上应用变更、原子保存、场景投影导出 |
-| `pixel_world_renderer.js`（规划） | `mount(container, scene, manifest)` / `update(scene)` / `destroy()`；只解释数据，不修改后端状态 |
+| `pixel_world_renderer.mjs` | `mount(container, scene, manifest)` / `update(scene)` / `destroy()`；支持暂停与恢复，只解释数据，不修改后端状态 |
 
 后端分配稳定物件 id（基于槽位），LLM 不得重定义角色 id、房间尺寸、地形、资源路径或版本。4B 的导演输出为受限的 `activity`、`emote`、`bubble`、`description` 及最多 12 步剧本；4C 再增加 `add_prop(slot_id, asset_id)`，最多每次新增一个物件。不允许通用 JSON Patch、DELETE、任意坐标或任意动作。保留旧物件，满槽后仍可更新行为，不继续累积可见物件。
 
@@ -699,7 +698,7 @@ JSON Schema 校验类型、枚举、长度、数量；语义校验必须验证�
 
 #### 技术可行性与落地门槛
 
-现有 Python 状态写入、filelock、BaseLLM、skill loader、校验重试和本地 HTTP 服务可以复用。尚无场景代码、渲染器或素材，因此 4A 必须先完成离线可运行的竖向原型，再接 AI。
+4A 已提供本地素材、场景验证和 Dashboard 离线渲染。4B 接入 AI 时可以复用现有 Python 状态写入、filelock、BaseLLM、skill loader、校验重试和本地 HTTP 服务。
 
 KAPLAY 官方文档提供 sprite/图集与 Aseprite 导出加载接口，可用于这一规模的场景；Aseprite 不是必须采购的工具，普通 PNG sprite sheet 即可开始。引擎能力依据：[官方 API 文档](https://kaplayjs.com/docs/api/reference/)。实施时固定经验证的稳定版本，vendor 构建产物并保留许可证，不依赖 CDN 或开发预览版。
 
@@ -1022,7 +1021,7 @@ run.py 执行
 
 ### Phase 4 — 像素世界用户形象 MVP
 
-**状态**：未开始。替代原 Phase 4 Text Card，并吸收原 Phase 6–7；原编号仅保留在历史日志中（ADR-019）。Phase 1–3 保持已完成。
+**状态**：4A 已接入离线示例，4B 和 4C 待实施。Phase 4 替代原 Text Card，并吸收原 Phase 6–7。原编号保留在历史日志中（ADR-019）。
 
 **MVP 交付定义**：已有笔记处理和 Dashboard，加上一个依据记忆改变行为、随时间有限演化的像素小人世界。没有 Work Me / Home Me 双画像，也不以笔记关联、URL 抓取或用户互动为前置条件。
 
