@@ -1,7 +1,9 @@
 """Local Dashboard server, exposing only UI assets and generated notes."""
 import http.server
+import json
 import logging
 import webbrowser
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -11,6 +13,19 @@ logger = logging.getLogger("mindraft")
 def make_handler(config, dashboard_dir):
     dashboard_dir = Path(dashboard_dir).resolve()
     ai_notes_dir = (Path(config["notes_vault_path"]).expanduser() / "ai_notes").resolve()
+    world = config.get("pixel_world", {})
+    world = world if isinstance(world, dict) else {"enabled": False}
+    renderer = world.get("renderer", "pixel_world")
+    supported = renderer == "pixel_world"
+    title = config.get("dashboard_title")
+    runtime_config = json.dumps({
+        "dashboard_title": title.strip() if isinstance(title, str) and title.strip() else None,
+        "pixel_world": {
+            "enabled": world.get("enabled", True) is True and supported,
+            "renderer": "pixel_world" if supported else None,
+            "fixture": "fixtures/studio-scene.json",
+        },
+    }, ensure_ascii=False).encode("utf-8")
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
@@ -26,6 +41,16 @@ def make_handler(config, dashboard_dir):
                 # send_head will treat a non-existent path as 404.
                 return str(dashboard_dir / '.forbidden' / 'not-found')
             return str(target)
+
+        def send_head(self):
+            if urlsplit(self.path).path != "/runtime-config.json":
+                return super().send_head()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(runtime_config)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return BytesIO(runtime_config)
 
         def list_directory(self, path):
             self.send_error(404, "Directory listing is disabled")

@@ -65,7 +65,13 @@ logging:
 # Token 估算方式
 token_estimation: char_ratio           # char_ratio | tiktoken
 
-# 像素世界配置将在 Phase 4A 接入（ADR-019）；当前尚无形象渲染开关。
+# Dashboard 标题（可选）
+# dashboard_title: Mindraft
+
+# Dashboard 离线示例房间（ADR-019）
+pixel_world:
+  enabled: true
+  renderer: pixel_world
 
 # Dashboard 本地服务端口
 dashboard_port: 8765

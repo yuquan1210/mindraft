@@ -31,6 +31,9 @@ export class PixelWorldRenderer {
     #bubble;
     #drawEvent;
     #shutdown;
+    #paused = false;
+    #skipDelta = true;
+    #onVisibility = () => { this.#skipDelta = true; };
     #sprites = new Map();
     #revision = 0;
 
@@ -85,6 +88,7 @@ export class PixelWorldRenderer {
             canvas.style.removeProperty('height');
             canvas.tabIndex = -1;
             this.#canvas = canvas;
+            canvas.ownerDocument.addEventListener('visibilitychange', this.#onVisibility);
             this.#bubble = document.createElement('p');
             this.#bubble.className = 'world-bubble';
             this.#bubble.hidden = true;
@@ -113,10 +117,14 @@ export class PixelWorldRenderer {
         bubble.textContent = scene.bubble;
         this.#container.replaceChildren(canvas, bubble);
         this.#drawEvent?.cancel();
+        this.#skipDelta = true;
         let seconds = 0;
         this.#drawEvent = engine.onDraw(() => {
+            if (!this.#paused && !canvas.ownerDocument.hidden && !this.#skipDelta) {
+                seconds = (seconds + Math.min(engine.dt(), 0.1)) % plan.duration;
+            }
+            this.#skipDelta = false;
             const {point, frame, emote} = poseAt(plan, seconds);
-            seconds = (seconds + Math.min(engine.dt(), 0.1)) % plan.duration;
             const x = Math.round((point[0] + 0.5) * size - character.frame_width / 2);
             const foot = Math.round((point[1] + 1) * size - 2);
             const y = foot - character.frame_height;
@@ -126,12 +134,21 @@ export class PixelWorldRenderer {
             for (const layer of [...layers, actor].sort((a, b) => a.foot - b.foot)) {
                 engine.drawSprite(layer.options);
             }
-            bubble.hidden = !emote;
+            bubble.toggleAttribute('hidden', !emote);
             if (emote) {
                 bubble.style.left = `${100 * (x + character.frame_width / 2) / canvas.width}%`;
                 bubble.style.top = `${100 * y / canvas.height}%`;
             }
         });
+    }
+
+    pause() {
+        this.#paused = true;
+    }
+
+    resume() {
+        this.#paused = false;
+        this.#skipDelta = true;
     }
 
     destroy() {
@@ -142,6 +159,7 @@ export class PixelWorldRenderer {
             this.#shutdown = new Promise(resolve => engine.onCleanup(resolve));
             engine.quit();
         }
+        this.#canvas?.ownerDocument.removeEventListener('visibilitychange', this.#onVisibility);
         this.#canvas?.remove();
         this.#bubble?.remove();
         this.#sprites.clear();
@@ -151,5 +169,6 @@ export class PixelWorldRenderer {
         this.#drawEvent = undefined;
         this.#container = undefined;
         this.#manifest = undefined;
+        this.#paused = false;
     }
 }

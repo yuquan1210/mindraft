@@ -16,7 +16,7 @@ Mindraft 是本地运行的个人笔记分析引擎。用户用 Obsidian 在 `no
 
 ## 当前状态
 
-- **Phase 1（笔记处理核心）✅ 完成；Phase 2（Dashboard MVP）✅ 完成**。Phase 3（记忆压缩、跨周快照、性格侧写、时间轴）✅ 完成；用户于 2026-09-12 确认 API 配置和人工测试通过。当前核心闭环已覆盖 Phase 1–3，下一步为 Phase 4A–4C 像素世界 MVP，尚未启动，见 `doc/mindraft-log.md`。
+- **Phase 1（笔记处理核心）✅ 完成；Phase 2（Dashboard MVP）✅ 完成**。Phase 3（记忆压缩、跨周快照、性格侧写、时间轴）✅ 完成；用户于 2026-09-12 确认 API 配置和人工测试通过。Phase 4A.1 独立离线预览已合并，4A.2 Dashboard 离线示例已实现，4B/4C 待实施。当前验收状态见 `doc/mindraft-log.md`。
 - 笔记重写已改为**按类别拆分**（ADR-017）：一篇原笔记由 LLM 一次调用拆分为 1~5 篇小笔记，分别写入 `ai_notes/{domain}/{subcategory}/`；domain 固定五域，subcategory 有 `config.yml → subcategory_vocabulary` 推荐词表（软约束）；`memory_updates`/`questions` 仍属整篇原笔记。
 - Phase 1 延后项：短笔记批量合并（`note_filter.py` 中 `group_notes_for_processing` 目前是逐篇占位）、笔记关联、URL 抓取。
 - 形象规划（ADR-019）：像素世界替代原 Phase 4 Text Card，并吸收原 Phase 6–7，分为 **4A 离线渲染 → 4B 记忆驱动行为 → 4C 有限增量进化**。MVP 仅单角色/单房间；Work Me / Home Me、多房间和互动移至未来目标。直接使用 active_memory + manifest + scene_state，不实现 avatar_data 中间层或 TextCardRenderer。已有性格侧写保留。Phase 5 笔记关联/链接增强在 MVP 后独立排期。

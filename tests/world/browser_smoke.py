@@ -1,6 +1,8 @@
-"""Exercise the standalone sample and capture before/after evidence in Chromium."""
+"""Exercise the offline world on the Dashboard and standalone preview in Chromium."""
 import argparse
+import json
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -62,7 +64,7 @@ def sample_server():
                 thread.join()
 
 
-def check_preview(base_url, output):
+def route_sample_data(page, base_url):
     origin = urlsplit(base_url).netloc
 
     def local_sample_only(route):
@@ -74,15 +76,203 @@ def check_preview(base_url, output):
         else:
             route.continue_()
 
+    page.route("**/*", local_sample_only)
+
+
+def check_dashboard(page, base_url, output, width):
+    route_sample_data(page, base_url)
+    now = datetime.now(timezone.utc)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    page.goto(base_url)
+    expect(page.locator("#daily-insight-text")).to_have_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])
+    expect(page.locator("#profile-text")).to_have_text(SAMPLE_DATA["/data/profile.json"]["mbti_description"])
+    expect(page.locator("#roadmap-list li")).to_have_count(1)
+    expect(page.locator("#recent-notes-list a")).to_have_text(NOTE["title"])
+    expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
+    button = page.get_by_role("button", name="暂停", exact=True)
+    expect(button).to_be_visible()
+    canvas = page.locator("#world-room canvas")
+    page.clock.run_for(700)
+    playing = canvas.screenshot()
+
+    button.click(force=True)
+    expect(page.locator("#world-status")).to_have_text("示例场景已暂停")
+    page.clock.run_for(1200)
+    assert canvas.screenshot() == playing, "The scene moved while paused"
+    page.screenshot(path=output / f"dashboard-world-paused-{width}.png")
+
+    page.get_by_role("button", name="播放", exact=True).click(force=True)
+    page.clock.run_for(500)
+    assert canvas.screenshot() != playing, "The scene did not resume"
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    backgrounded = canvas.screenshot()
+    page.clock.run_for(1000)
+    assert canvas.screenshot() == backgrounded, "The scene moved in the background"
+    page.evaluate("""() => {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.clock.run_for(7400)
+    expect(page.locator("#world-room .world-bubble")).to_be_visible()
+    page.screenshot(path=output / f"dashboard-world-{width}.png")
+
+
+def check_dashboard_fallbacks(browser, base_url, output):
+    page = browser.new_page(viewport={"width": 800, "height": 960})
+    route_sample_data(page, base_url)
+
+    def no_analysis(route):
+        route.fulfill(status=404)
+
+    page.route("**/data/**", no_analysis)
+    page.goto(base_url)
+    expect(page.locator("#empty-state")).to_be_visible()
+    expect(page.locator("#world-room canvas")).to_be_visible()
+    page.screenshot(path=output / "dashboard-world-no-analysis.png", full_page=True)
+    page.unroute("**/data/**", no_analysis)
+
+    fixture_routes = {
+        "scene": "**/fixtures/studio-scene.json",
+        "manifest": "**/assets/assets_manifest.json",
+    }
+    failures = [("**/assets/resident.png", None), ("**/vendor/kaplay-*/kaplay.mjs", None)]
+    fixtures = json.loads(Path(__file__).with_name("invalid-fixtures.json").read_text())
+    failures.extend((fixture_routes[case["document"]], case) for case in fixtures
+                    if case["name"] in {"missing walk frames", "unreachable station", "unknown action"})
+
+    for pattern, case in failures:
+        def fail_asset(route):
+            if case is None:
+                route.abort()
+                return
+            data = route.fetch().json()
+            owner = data
+            for key in case["path"][:-1]:
+                owner = owner[key]
+            owner[case["path"][-1]] = case["value"]
+            route.fulfill(json=data)
+
+        page.route(pattern, fail_asset)
+        page.reload()
+        expect(page.locator("#world-status")).to_contain_text("已保留静态预览")
+        expect(page.locator("#world-room img")).to_be_visible()
+        expect(page.locator("#world-playback")).to_be_hidden()
+        expect(page.locator("#daily-insight-section")).to_be_visible()
+        if pattern == "**/assets/resident.png":
+            page.screenshot(path=output / "dashboard-world-fallback.png")
+        page.unroute(pattern, fail_asset)
+    page.close()
+
+    for runtime in (None, {"dashboard_title": "我的笔记", "pixel_world": {"enabled": False}}):
+        page = browser.new_page(viewport={"width": 800, "height": 960})
+        route_sample_data(page, base_url)
+        requests = []
+        page.on("request", lambda request: requests.append(urlsplit(request.url).path))
+
+        def runtime_response(route):
+            if runtime is None:
+                route.abort()
+            else:
+                route.fulfill(json=runtime)
+
+        page.route("**/runtime-config.json*", runtime_response)
+        page.goto(base_url)
+        expect(page.locator("#daily-insight-text")).to_have_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])
+        expect(page.locator("#dashboard-title")).to_have_text(
+            "我的笔记" if runtime else SAMPLE_DATA["/data/config.json"]["dashboard_title"]
+        )
+        expect(page.locator("#world-section")).to_be_hidden()
+        assert not any(path.startswith(("/fixtures/", "/assets/", "/renderers/", "/vendor/"))
+                       for path in requests), requests
+        if runtime is not None:
+            page.screenshot(path=output / "dashboard-world-disabled.png", full_page=True)
+        page.close()
+
+    page = browser.new_page(reduced_motion="reduce")
+    route_sample_data(page, base_url)
+    page.goto(base_url)
+    expect(page.get_by_role("button", name="播放", exact=True)).to_be_visible()
+    expect(page.locator("#world-status")).to_have_text("示例场景已暂停")
+    page.close()
+
+
+def check_lifecycle(browser, base_url):
+    page = browser.new_page()
+    route_sample_data(page, base_url)
+    page.route("**/renderer-harness", lambda route: route.fulfill(
+        content_type="text/html", body='<div id="room"></div>',
+    ))
+    page.goto(f"{base_url}/renderer-harness")
+    page.evaluate("""async () => {
+        const {PixelWorldRenderer} = await import('/renderers/pixel_world_renderer.mjs');
+        const [scene, manifest] = await Promise.all(
+            ['/fixtures/studio-scene.json', '/assets/assets_manifest.json']
+                .map(async path => (await fetch(path)).json())
+        );
+        const room = document.querySelector('#room');
+        const renderer = new PixelWorldRenderer();
+        const checks = async () => {
+            await renderer.mount(room, scene, manifest);
+            const originalCanvas = room.querySelector('canvas');
+            for (let i = 0; i < 20; i++) {
+                await renderer.update({...scene, description: 'Update ' + i});
+                if (room.querySelector('canvas') !== originalCanvas
+                    || originalCanvas.getAttribute('aria-label') !== 'Update ' + i
+                    || room.children.length !== 2) throw new Error('Incorrect update ' + i);
+                await new Promise(requestAnimationFrame);
+            }
+            for (let i = 0; i < 3; i++) {
+                renderer.destroy();
+                if (room.children.length !== 0) throw new Error('Renderer did not clean up its DOM');
+                await renderer.mount(room, scene, manifest);
+                if (room.querySelectorAll('canvas').length !== 1) throw new Error('Incorrect remount ' + i);
+                await new Promise(requestAnimationFrame);
+            }
+            renderer.destroy();
+        };
+        await Promise.race([checks(), new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Renderer lifecycle timed out')), 15000))]);
+    }""")
+    page.close()
+
+
+def check_soak(browser, base_url):
+    page = browser.new_page()
+    route_sample_data(page, base_url)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(base_url)
+    expect(page.locator("#world-room canvas")).to_be_visible()
+    page.evaluate("""() => {
+        window.bubbleCount = 0;
+        const bubble = document.querySelector('#world-room .world-bubble');
+        new MutationObserver(() => {
+            if (!bubble.hidden) window.bubbleCount += 1;
+        }).observe(bubble, {attributeFilter: ['hidden']});
+    }""")
+    for minute in range(1, 11):
+        page.wait_for_timeout(60_000)
+        assert page.evaluate("window.bubbleCount") >= 3 * minute, "The scene stopped looping"
+        assert not errors, errors
+        expect(page.locator("#world-room canvas")).to_have_count(1)
+        print(f"Soak check passed at {minute} minute(s)", flush=True)
+    page.close()
+
+
+def check_preview(base_url, output, channel=None, soak=False):
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(channel=channel)
         for width in (800, 1200):
             page = browser.new_page(viewport={"width": width, "height": 960})
-            page.route("**/*", local_sample_only)
-            page.goto(base_url)
-            expect(page.get_by_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])).to_be_visible()
-            page.screenshot(path=output / f"before-dashboard-{width}.png", full_page=True)
+            check_dashboard(page, base_url, output, width)
+            page.close()
 
+            page = browser.new_page(viewport={"width": width, "height": 960})
+            route_sample_data(page, base_url)
             page.goto(f"{base_url}/world-preview.html")
             expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
             expect(page.locator("#status")).to_have_text("示例场景循环播放中")
@@ -97,20 +287,26 @@ def check_preview(base_url, output):
             expect(page.locator("#status")).to_contain_text("已保留静态预览")
             expect(page.locator("#room img")).to_be_visible()
             page.close()
+        check_dashboard_fallbacks(browser, base_url, output)
+        check_lifecycle(browser, base_url)
+        if soak:
+            check_soak(browser, base_url)
         browser.close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", help="Use an existing Dashboard server")
+    parser.add_argument("--channel", choices=["chrome", "msedge"], help="Use an installed Chromium browser")
+    parser.add_argument("--soak", action="store_true", help="Also verify ten minutes of continuous playback")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if args.url:
-        check_preview(args.url.rstrip("/"), args.output)
+        check_preview(args.url.rstrip("/"), args.output, args.channel, args.soak)
     else:
         with sample_server() as base_url:
-            check_preview(base_url, args.output)
+            check_preview(base_url, args.output, args.channel, args.soak)
     print("Browser smoke passed at 800px and 1200px")
 
 
