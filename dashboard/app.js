@@ -1,11 +1,15 @@
 (async function () {
     const titleEl = document.getElementById('dashboard-title');
+    const wordmarkMark = document.getElementById('wordmark-mark');
     const updatedEl = document.getElementById('last-updated');
+    const journalDate = document.getElementById('journal-date');
     const emptyState = document.getElementById('empty-state');
     const fallbackBanner = document.getElementById('fallback-banner');
     const dailyInsightSection = document.getElementById('daily-insight-section');
     const dailyInsightText = document.getElementById('daily-insight-text');
-    const domainGrid = document.getElementById('domain-summaries');
+    const domainSection = document.getElementById('domain-summaries');
+    const domainList = document.getElementById('domain-list');
+    const domainsLink = document.getElementById('domains-link');
     const tagCandidatesSection = document.getElementById('tag-candidates-section');
     const tagCandidatesList = document.getElementById('tag-candidates-list');
     const recentNotesSection = document.getElementById('recent-notes-section');
@@ -43,12 +47,35 @@
         });
     }
 
+    function showUpdateTime(isoString) {
+        if (!isoString) {
+            updatedEl.textContent = '';
+            return;
+        }
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) {
+            updatedEl.textContent = '数据更新于 ' + isoString;
+            return;
+        }
+        journalDate.dateTime = date.toISOString();
+        journalDate.textContent = date.toLocaleDateString('zh-CN', {
+            year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
+        });
+        journalDate.hidden = false;
+        updatedEl.textContent = '更新于 ' + date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
+    }
+
+    function showTitle(title) {
+        titleEl.textContent = title;
+        wordmarkMark.hidden = title !== 'Mindraft';
+    }
+
     let runtimeTitle;
     fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)})
         .then(runtime => {
             if (typeof runtime?.dashboard_title === 'string' && runtime.dashboard_title) {
                 runtimeTitle = runtime.dashboard_title;
-                titleEl.textContent = runtimeTitle;
+                showTitle(runtimeTitle);
             }
             const world = runtime?.pixel_world;
             if (world?.enabled === true && world.renderer === 'pixel_world') {
@@ -59,7 +86,7 @@
 
     try {
         const config = await fetchJson('data/config.json');
-        titleEl.textContent = runtimeTitle || config.dashboard_title || 'Mindraft';
+        showTitle(runtimeTitle || config.dashboard_title || 'Mindraft');
 
         let summaries, stats, recentNotes;
         try {
@@ -86,11 +113,11 @@
             document.getElementById('profile-text').textContent = profile.mbti_description;
         }
         if (roadmap?.nodes?.length) {
-            document.getElementById('roadmap-empty').classList.add('hidden');
+            document.getElementById('roadmap-empty').hidden = true;
             const list = document.getElementById('roadmap-list');
             for (const node of roadmap.nodes) {
                 const li = document.createElement('li');
-                const heading = document.createElement('h3');
+                const heading = document.createElement('h4');
                 heading.textContent = `${node.iso_week} · ${node.trigger === 'weekly' ? '周快照' : '记忆压缩'}`;
                 const count = document.createElement('p');
                 count.className = 'note-meta';
@@ -106,80 +133,77 @@
         const hasData = summaries || stats || (recentNotes && recentNotes.notes && recentNotes.notes.length > 0);
 
         if (!hasData) {
-            emptyState.classList.remove('hidden');
+            emptyState.hidden = false;
             updatedEl.textContent = '';
             return;
         }
 
-        if (summaries && summaries.generated_at) {
-            updatedEl.textContent = '数据更新于 ' + formatDateTime(summaries.generated_at);
-        } else if (stats && stats.generated_at) {
-            updatedEl.textContent = '数据更新于 ' + formatDateTime(stats.generated_at);
-        } else {
-            updatedEl.textContent = '';
-        }
+        showUpdateTime(summaries?.generated_at || stats?.generated_at);
 
         if (summaries) {
             if (summaries.fallback) {
-                fallbackBanner.classList.remove('hidden');
+                fallbackBanner.hidden = false;
             }
             if (summaries.daily_insight) {
                 dailyInsightText.textContent = summaries.daily_insight;
-                dailyInsightSection.classList.remove('hidden');
+                dailyInsightSection.hidden = false;
             }
 
             if (summaries.domain_summaries) {
-                domainGrid.innerHTML = '';
                 for (const domain of domains) {
                     const text = summaries.domain_summaries[domain];
                     if (!text) continue;
-                    const card = document.createElement('div');
-                    card.className = 'domain-card';
-                    card.innerHTML = `<h3>${domainLabels[domain] || domain}</h3><p>${escapeHtml(text)}</p>`;
-                    domainGrid.appendChild(card);
+                    const row = document.createElement('div');
+                    row.className = 'observation';
+                    const label = document.createElement('dt');
+                    label.textContent = domainLabels[domain];
+                    const summary = document.createElement('dd');
+                    summary.textContent = text;
+                    row.append(label, summary);
+                    domainList.appendChild(row);
                 }
+                const hasObservations = domainList.childElementCount > 0;
+                domainSection.hidden = !hasObservations;
+                domainsLink.hidden = !hasObservations;
             }
         }
 
         if (summaries && summaries.tag_candidates && Object.keys(summaries.tag_candidates).length > 0) {
-            tagCandidatesList.innerHTML = '';
             for (const [tag, info] of Object.entries(summaries.tag_candidates)) {
                 const li = document.createElement('li');
                 li.classList.toggle('active-tag', info.status === 'active');
                 li.title = info.status === 'active' ? '活跃标签（至少 3 篇原笔记）' : '候选标签';
-                li.innerHTML = `${info.status === 'active' ? '● ' : ''}${escapeHtml(tag)}<span class="tag-count">${info.count || 0}</span>`;
+                const count = document.createElement('span');
+                count.className = 'tag-count';
+                count.textContent = String(info.count || 0);
+                li.append(tag, count);
                 tagCandidatesList.appendChild(li);
             }
-            tagCandidatesSection.classList.remove('hidden');
+            tagCandidatesSection.hidden = false;
         }
 
         if (recentNotes && recentNotes.notes && recentNotes.notes.length > 0) {
-            recentNotesList.innerHTML = '';
             for (const note of recentNotes.notes) {
                 const li = document.createElement('li');
                 const a = document.createElement('a');
                 a.href = note.path || '#';
                 a.textContent = note.title || note.filename || '未命名笔记';
                 a.target = '_blank';
+                a.rel = 'noopener';
                 const meta = document.createElement('div');
                 meta.className = 'note-meta';
-                meta.textContent = `${note.category || '-'} · ${formatDateTime(note.processed_at)}`;
+                const category = Object.hasOwn(domainLabels, note.category) ? domainLabels[note.category] : note.category;
+                meta.textContent = `${category || '–'} · ${formatDateTime(note.processed_at)}`;
                 li.appendChild(a);
                 li.appendChild(meta);
                 recentNotesList.appendChild(li);
             }
-            recentNotesSection.classList.remove('hidden');
+            recentNotesSection.hidden = false;
         }
     } catch (err) {
         if (err.status !== 404) console.error(err);
-        emptyState.classList.remove('hidden');
-        titleEl.textContent = runtimeTitle || 'Mindraft';
+        emptyState.hidden = false;
+        showTitle(runtimeTitle || 'Mindraft');
         updatedEl.textContent = err.status === 404 ? '' : '无法加载分析数据。';
-    }
-
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
     }
 })();

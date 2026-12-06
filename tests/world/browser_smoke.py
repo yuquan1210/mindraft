@@ -32,6 +32,10 @@ SAMPLE_DATA = {
             "wellbeing": "写作结束后散步十分钟。",
             "identity": "喜欢安静、有规律的日常。",
         },
+        "tag_candidates": {
+            "晚间写作": {"status": "active", "count": 3},
+            "阅读": {"status": "candidate", "count": 1},
+        },
     },
     "/data/stats.json": {"generated_at": TIMESTAMP, "total_notes": 1},
     "/data/recent_notes.json": {"notes": [NOTE]},
@@ -89,6 +93,10 @@ def check_dashboard(page, base_url, output, width):
     expect(page.locator("#profile-text")).to_have_text(SAMPLE_DATA["/data/profile.json"]["mbti_description"])
     expect(page.locator("#roadmap-list li")).to_have_count(1)
     expect(page.locator("#recent-notes-list a")).to_have_text(NOTE["title"])
+    expect(page.locator("#domain-list dt")).to_have_text(["工作", "生活", "成长", "身心", "自我"])
+    expect(page.locator("#tag-candidates-list .active-tag")).to_contain_text("晚间写作")
+    expect(page.locator("#tag-candidates-list li")).to_have_count(2)
+    expect(page.locator("#journal-date")).to_have_attribute("datetime", "2026-11-30T12:00:00.000Z")
     expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
     button = page.get_by_role("button", name="暂停", exact=True)
     expect(button).to_be_visible()
@@ -132,6 +140,7 @@ def check_dashboard_fallbacks(browser, base_url, output):
     page.goto(base_url)
     expect(page.locator("#empty-state")).to_be_visible()
     expect(page.locator("#world-room canvas")).to_be_visible()
+    expect(page.get_by_role("link", name="五域观察")).to_be_hidden()
     page.screenshot(path=output / "dashboard-world-no-analysis.png", full_page=True)
     page.unroute("**/data/**", no_analysis)
 

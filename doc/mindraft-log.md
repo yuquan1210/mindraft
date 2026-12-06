@@ -7,7 +7,7 @@
 
 ## 项目状态
 
-**当前阶段**：Phase 1–3 ✅ 完成；2026-09-12 用户确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览已合并（PR #4）；Phase 4A.2 已接入 Dashboard 离线示例，待审查。4B 和 4C 尚未开始（ADR-019）。
+**当前阶段**：Phase 1–3 ✅ 完成；2026-09-12 用户确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）和 4A.2 Dashboard 集成（PR #5）均已合并。Field Journal 视觉整理待独立审查，4B 和 4C 尚未开始（ADR-019）。
 **实现方式**：Vibe-coding — AI 实现，人工审查 + 指挥
 **最后更新**：2026-12-01
 
@@ -234,7 +234,7 @@
 | Phase 1：笔记处理核心 | ✅ 已完成 | 2026-07-26 | `process_notes.py`、`note_filter.py`、skill 系统、`memory.json` |
 | Phase 2：Dashboard MVP | ✅ 已完成 | 2026-08-05 | `analyze.py`、Dashboard HTML/JS、`serve.py` |
 | Phase 3：记忆系统完善 | ✅ 已完成人工验收 | 2026-09-12 | 记忆压缩、统一归档、MBTI 描述、Road Map |
-| Phase 4A：离线像素世界竖向原型 | 🟡 4A.2 已通过验证，待审查 | 2026-12-01 | 单角色/房间、素材、场景契约、Dashboard 示例、暂停与降级 |
+| Phase 4A：离线像素世界竖向原型 | ✅ 4A.2 已合并 | 2026-12-06 | 单角色/房间、素材、场景契约、Dashboard 示例、暂停与降级 |
 | Phase 4B：记忆驱动场景行为 | ⬜ 未开始 | — | scene.py、导演 role/skill/schema、scene_state、缓存/导出/恢复 |
 | Phase 4C：有限增量进化 | ⬜ 未开始 | — | 稳定物件 id、有限新增、演化日志、端到端 MVP 验收 |
 | Phase 5：笔记关联与链接增强 | ⬜ MVP 后独立排期 | — | relationships、URL 摘要、关系图 |
@@ -901,3 +901,9 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 提供手动暂停/恢复、隐藏标签页暂停和减少动态效果模式；引擎、素材或剧本不可用时降级为静态房间。在 800px、1200px 验证两种页面入口，并保存 [Dashboard 截图](screenshots/phase-4a2/)。
 - 58 项 Python 回归、10 项 Node 场景测试、20 次更新和 3 次重复挂载通过。隔离空 vault 的 `--dry-run` 未生成分析产物；无 API key 与分析数据时，`--dashboard` 只用本地资源播放示例。
 - Chrome 连续播放 10 分钟，期间持续完成循环、始终只有一个画布且无页面异常。标签页隐藏通过模拟浏览器可见性事件验证。
+
+### 2026-12-05 Dashboard Field Journal 视觉整理
+
+- 将离线工作室、每日一句和性格侧写合为「今日手记」的首屏。以五域条目和记忆档案组织下方内容，保留成长时间轴、最近笔记与活跃/候选标签。加入页内导航与系统浅色、深色样式，窄屏按阅读顺序堆叠。
+- 继续使用现有 Dashboard 数据、场景与播放控制。无分析数据、关闭世界或素材加载失败时仍可使用相应内容。设计变更在 4A.2 集成 PR 之后独立审查。
+- 验证：58 项 Python 回归和 10 项 Node 场景检查通过。Chrome 覆盖 800px/1200px 渲染及降级、320px/390px 布局、浅色/深色与键盘导航。隔离空 vault 的 `run.py --dry-run` 未生成分析产物。保存 [审查截图](screenshots/field-journal/)。
