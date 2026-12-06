@@ -2,18 +2,20 @@ import {PixelWorldRenderer} from '../renderers/pixel_world_renderer.mjs';
 
 export const SAMPLE_FIXTURE = 'fixtures/studio-scene.json';
 
-async function readJson(path) {
-    const response = await fetch(path, {signal: AbortSignal.timeout(5000)});
+export async function readJson(path, {optional = false} = {}) {
+    const response = await fetch(path, {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    if (optional && response.status === 404) return null;
     if (!response.ok) throw new Error(`Could not load ${path}`);
     return response.json();
 }
 
-export async function mountSample(room, fixture) {
+export async function mountSample(room, fixture, manifest) {
     if (fixture !== SAMPLE_FIXTURE) throw new Error('Unknown sample fixture');
-    const [scene, manifest] = await Promise.all([
-        readJson(fixture),
-        readJson('assets/assets_manifest.json'),
-    ]);
+    const [scene, assets] = await Promise.all([readJson(fixture), manifest ?? readJson('assets/assets_manifest.json')]);
+    return mountScene(room, scene, assets);
+}
+
+export async function mountScene(room, scene, manifest) {
     const renderer = new PixelWorldRenderer();
     try {
         await renderer.mount(room, scene, manifest);

@@ -97,6 +97,24 @@ def validate_llm_output(data: dict, schema: dict) -> tuple[bool, str]:
     except ValidationError as e:
         return False, f"Schema validation failed: {e.message}"
 
+
+def scene_director_schema(scene_schema: dict) -> dict:
+    """Use the renderer's text and script schema for director output."""
+    properties = {
+        "activity": {"enum": ["writing", "resting", "reflecting", "idle"]},
+        "emote": {"enum": ["bubble", "none"]},
+        **{field: scene_schema["properties"][field] for field in ("description", "bubble", "script")},
+    }
+    return {
+        "$schema": scene_schema["$schema"],
+        "$defs": scene_schema["$defs"],
+        "type": "object",
+        "additionalProperties": False,
+        "required": list(properties),
+        "properties": properties,
+    }
+
+
 COMPRESSION_SCHEMA = {
     "type": "object",
     "required": list(DOMAINS),

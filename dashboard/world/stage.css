@@ -19,10 +19,12 @@
     position: absolute;
     width: max-content;
     max-width: 70%;
+    box-sizing: border-box;
+    margin: 0;
     padding: 0.3em 0.6em;
+    overflow-wrap: anywhere;
     border-radius: 0.25rem;
     background: #f0eadc;
     color: #19231f;
     font-size: clamp(0.75rem, 2.5vw, 1rem);
-    transform: translate(-75%, -110%);
 }

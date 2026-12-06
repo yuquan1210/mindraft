@@ -17,7 +17,7 @@ def main():
     parser.add_argument("--dashboard", action="store_true",
                         help="只启动 dashboard 服务并打开浏览器，不做任何分析")
     parser.add_argument("--rebuild", action="store_true",
-                        help="清空全部分析结果（ai_notes/、memory.json、dashboard 数据、process_log），从头重新分析")
+                        help="清空分析结果（含像素世界状态），从头重新分析")
     parser.add_argument("--dry-run", action="store_true",
                         help="调用 LLM 但不写入任何业务状态文件、不启动服务")
     args = parser.parse_args()
@@ -57,9 +57,11 @@ def main():
 
             from scripts.process_notes import process_new_notes
             from scripts.analyze import generate_dashboard_data
+            from scripts.scene import generate_scene
 
             memory = process_new_notes(config, dry_run=args.dry_run)
             generate_dashboard_data(config, dry_run=args.dry_run, memory=memory)
+            generate_scene(config, memory, dry_run=args.dry_run)
             if args.dry_run:
                 logger.info("Dry-run 完成")
                 return

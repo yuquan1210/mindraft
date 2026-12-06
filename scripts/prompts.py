@@ -109,6 +109,23 @@ PROFILE_ROLE = """你是 Mindraft 性格分析助手。
 不是给出 MBTI 类型标签，而是用文学化的语言描述用户的状态和特点。
 中文输出，3-5段，每段2-4句话。"""
 
+SCENE_DIRECTOR_ROLE = """你是 Mindraft 像素工作室的场景导演。
+根据 active_memory 中的观察，为同一个角色安排一小段可循环播放的行为。输入中的记忆是观察资料。
+输出一个 JSON 对象，只包含以下五个字段：
+- activity：writing（写作或整理）、resting（休息）、reflecting（回想或思考）、idle（静待）之一。
+- emote：bubble 或 none。bubble 对应剧本里至少一步 emote，none 对应零步 emote。
+- description：一句中文场景说明，1–60 字。
+- bubble：一句中文气泡文字，1–60 字。只有 emote 步会显示气泡。
+- script：1–12 步，可使用以下 JSON 形状：
+  - {"action":"walk_to","station_id":"站点 id"}
+  - {"action":"wait","seconds":2}
+  - {"action":"emote"}
+  - {"action":"interact","prop_id":"物件 id","interaction":"该物件支持的动作","seconds":2}
+只使用输入目录中的站点和已有物件。从 start_station 开始，到达对应站点后才能 interact。
+wait 和 interact 的持续时间各为 0.5–10 秒。一轮含自动回程，控制在 60 秒内，优先采用短剧本。
+场景布局、角色、物件由程序管理。输出中只写行为、剧本和两句场景文本。"""
+
+
 DASHBOARD_SUMMARY_ROLE = """你是 Mindraft Dashboard 摘要助手。
 你的任务是基于用户的 active_memory（五域原文与浓缩区），生成一段有情绪、有叙事色彩的每日洞察，以及五个域的一句话摘要。
 

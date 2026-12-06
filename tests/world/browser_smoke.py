@@ -1,4 +1,4 @@
-"""Exercise the offline world on the Dashboard and standalone preview in Chromium."""
+"""Exercise generated scenes and offline fallbacks in Chromium."""
 import argparse
 import json
 from contextlib import contextmanager
@@ -80,7 +80,9 @@ def route_sample_data(page, base_url):
         url = urlsplit(route.request.url)
         if url.netloc != origin:
             raise AssertionError(f"Unexpected external request: {url.netloc}")
-        if url.path in SAMPLE_DATA:
+        if url.path == "/data/scene.json":
+            route.fulfill(status=404)
+        elif url.path in SAMPLE_DATA:
             route.fulfill(json=SAMPLE_DATA[url.path])
         else:
             route.continue_()
@@ -214,7 +216,7 @@ def check_dashboard_fallbacks(browser, base_url, output):
         )
         expect(page.locator("#world-section")).to_be_hidden()
         expect(page.locator("#active-tags-section")).to_be_hidden()
-        assert not any(path.startswith(("/fixtures/", "/assets/", "/renderers/", "/vendor/"))
+        assert not any(path.startswith(("/fixtures/", "/assets/", "/renderers/", "/vendor/", "/data/scene.json"))
                        for path in requests), requests
         if runtime is not None:
             page.screenshot(path=output / "dashboard-world-disabled.png", full_page=True)
@@ -225,6 +227,45 @@ def check_dashboard_fallbacks(browser, base_url, output):
     page.goto(base_url)
     expect(page.get_by_role("button", name="播放", exact=True)).to_be_visible()
     expect(page.locator("#world-status")).to_have_text("示例场景已暂停")
+    page.close()
+
+
+def check_generated_scene(browser, base_url, output):
+    page = browser.new_page(viewport={"width": 1200, "height": 960})
+    route_sample_data(page, base_url)
+    sample = Path(__file__).resolve().parents[2] / "dashboard" / "fixtures" / "studio-scene.json"
+    generated = {
+        **json.loads(sample.read_text(encoding="utf-8")),
+        "description": "在书桌旁整理上午的笔记。",
+        "bubble": "先把今天遇到的几个卡点逐条写下来，想一想各自卡在哪里，再留一小段时间给明天的自己。",
+        "script": [
+            {"action": "walk_to", "station_id": "at_desk"},
+            {"action": "interact", "prop_id": "prop-desk", "interaction": "write", "seconds": 2},
+            {"action": "emote"},
+        ],
+    }
+    page.route("**/data/scene.json", lambda route: route.fulfill(json=generated))
+    page.goto(base_url)
+    expect(page.locator("#world-source")).to_have_text("记忆驱动")
+    expect(page.locator("#world-room canvas")).to_have_attribute("aria-label", generated["description"])
+    expect(page.locator("#world-room .world-bubble")).to_have_text(generated["bubble"])
+    expect(page.locator("#daily-insight-text")).to_have_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])
+    for width in (1200, 390):
+        page.set_viewport_size({"width": width, "height": 960})
+        page.reload()
+        bubble = page.locator("#world-room .world-bubble")
+        expect(bubble).to_be_visible(timeout=10_000)
+        stage = page.locator("#world-room").bounding_box()
+        bounds = bubble.bounding_box()
+        assert stage["x"] <= bounds["x"] <= bounds["x"] + bounds["width"] <= stage["x"] + stage["width"]
+        assert stage["y"] <= bounds["y"] <= bounds["y"] + bounds["height"] <= stage["y"] + stage["height"]
+        if width == 1200:
+            page.screenshot(path=output / "dashboard-memory-scene.png")
+
+    page.route("**/data/scene.json", lambda route: route.fulfill(json={**generated, "manifest_version": "9.0.0"}))
+    page.reload()
+    expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
+    expect(page.locator("#world-room canvas")).to_be_visible()
     page.close()
 
 
@@ -316,6 +357,7 @@ def check_preview(base_url, output, channel=None, soak=False):
             expect(page.locator("#room img")).to_be_visible()
             page.close()
         check_dashboard_fallbacks(browser, base_url, output)
+        check_generated_scene(browser, base_url, output)
         check_lifecycle(browser, base_url)
         if soak:
             check_soak(browser, base_url)

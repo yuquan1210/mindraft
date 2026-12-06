@@ -7,7 +7,7 @@
 
 ## 项目状态
 
-**当前阶段**：Phase 1–3 ✅ 完成；2026-09-12 用户确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）和 4A.2 Dashboard 集成（PR #5）均已合并。Field Journal 视觉整理待独立审查，4B 和 4C 尚未开始（ADR-019）。
+**当前阶段**：Phase 1–3 ✅ 完成，用户于 2026-09-12 确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）和 4A.2 Dashboard 集成（PR #5）均已合并。Field Journal 视觉整理待独立审查。Phase 4B 已实现并通过隔离 vault 和浏览器验证。4C 待实施（ADR-019）。
 **实现方式**：Vibe-coding — AI 实现，人工审查 + 指挥
 **最后更新**：2026-12-01
 
@@ -222,7 +222,7 @@
 | **状态语义** | scene_state.json 为权威来源，scene.json 是可重导出的投影；成功状态/hash/演化记录一次原子提交。异常保留旧状态，缺导出无需再调 LLM，坏状态和素材版本不兼容不自动创世 |
 | **素材与渲染** | 固定引擎版本、vendor 本地依赖；随仓库提供可分发的最小示例素材并记录来源/许可，外部素材可选。Aseprite 不是必需工具。原“全部素材不入库”的约束取消，避免新 checkout 无法复现 |
 | **未来目标** | Work Me / Home Me 是同一用户的多视角，而非本次双人格数据模型。未来开始时再决定契约与表现形式，不预建闲置字段 |
-| **状态** | 规划已更新，尚未实现；4A/4B/4C 分别通过验收后推进，4C 验收后才算像素世界 MVP 完成 |
+| **状态** | 4A 已合并，4B 已实现并通过技术验证，4C 待实施。4C 验收后像素世界 MVP 完成 |
 
 ---
 
@@ -235,7 +235,7 @@
 | Phase 2：Dashboard MVP | ✅ 已完成 | 2026-08-05 | `analyze.py`、Dashboard HTML/JS、`serve.py` |
 | Phase 3：记忆系统完善 | ✅ 已完成人工验收 | 2026-09-12 | 记忆压缩、统一归档、MBTI 描述、Road Map |
 | Phase 4A：离线像素世界竖向原型 | ✅ 4A.2 已合并 | 2026-12-06 | 单角色/房间、素材、场景契约、Dashboard 示例、暂停与降级 |
-| Phase 4B：记忆驱动场景行为 | ⬜ 未开始 | — | scene.py、导演 role/skill/schema、scene_state、缓存/导出/恢复 |
+| Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ⬜ 未开始 | — | 稳定物件 id、有限新增、演化日志、端到端 MVP 验收 |
 | Phase 5：笔记关联与链接增强 | ⬜ MVP 后独立排期 | — | relationships、URL 摘要、关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
@@ -388,7 +388,7 @@ mindraft/
 | 类别 | 可选值 |
 |------|--------|
 | LLM 提供者 | `kimi` \| `openai` \| `anthropic` \| `deepseek` |
-| 渲染器类型 | `pixel_world`（Phase 4A 离线示例；ADR-019 取消 Text Card） |
+| 渲染器类型 | `pixel_world`（记忆驱动场景和离线示例） |
 | 世界更新 | 4B 行为更新 / 4C 有限物件新增；MVP 不做变化量级评估 |
 | Memory 操作 | `APPEND_TO` \| `SET_IF_NEW`（仅这两种，其余忽略） |
 | Token 估算 | `char_ratio`（默认）\| `tiktoken` |
@@ -400,12 +400,12 @@ mindraft/
 |------|------|
 | 主配置 | `mindraft/config.yml` |
 | 记忆状态 | `{notes_vault}/.mindraft/memory.json` |
-| 像素世界场景状态 | `{notes_vault}/.mindraft/scene_state.json`（Phase 4B/C 规划） |
+| 像素世界场景状态 | `{notes_vault}/.mindraft/scene_state.json` |
 | 关联图谱 | `{notes_vault}/.mindraft/relationships.json` |
 | AI 处理日志 | `mindraft/logs/process_log.jsonl` |
 | 进程锁 | `mindraft/.mindraft.lock` |
 | 前端配置 | `mindraft/dashboard/data/config.json` |
-| 像素世界场景剧本 | `mindraft/dashboard/data/scene.json`（Phase 4B/C 规划） |
+| 像素世界场景剧本 | `mindraft/dashboard/data/scene.json` |
 
 ---
 
@@ -918,3 +918,14 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 取消「每日一句」正文的额外宽度上限，正文可用满卡片内宽。记忆档案只展示活跃标签，其余候选继续按原规则统计；没有活跃标签时隐藏该区块。
 - 最近笔记仅在展示时将英文文件名式标题转换为可读形式，例如 `productive-friday` 显示为 Productive Friday。使用现有 vault 数据验证：1200px 下正文宽 1022px，117 字占 4 行；160 条标签记录只显示其中 10 个活跃标签，10 条最近笔记均使用可读标题。
 - Chrome 的 800px/1200px 回归、58 项 Python 测试、10 项 Node 场景测试和隔离 `--dry-run` 通过；更新使用合成数据的审查截图。
+
+### 2026-12-06 Phase 4B 记忆驱动的场景行为
+
+- 默认运行和 `--analyze` 在现有分析之后独立调用场景导演。导演使用五域近期记忆、浓缩观察、精简站点与交互目录，以及上一版行为。Python 使用共享场景 Schema 和 BFS 校验动作、交互站点及含回程的循环时长。调用或校验失败时共尝试两次。
+- `.mindraft/scene_state.json` v1 保存 `schema_version`、`revision`、成功输入的 `input_hash`、UTC `generated_at`、`activity`、`emote`、渲染用 `scene` 和追加式 `evolution_log`。演化记录保存修订号、该次输入哈希、时间和变更字段。活动和表情元数据留在权威状态中，浏览器读取 `scene` 投影。
+- 相同输入跳过导演。记忆变化后若导演保留了原行为，仅更新成功输入哈希。导演两次尝试均失败时保留旧状态。有效状态可修复缺失、损坏或过期的导出，损坏状态与不兼容素材会记录错误并保留文件。`--rebuild` 一并清理场景状态和导出。
+- Dashboard 优先播放「记忆驱动」场景，无法加载时尝试「离线示例」，再降级为静态房间。`--dashboard` 只读已有场景文件和本地素材，`--dry-run` 校验模拟记忆生成的场景并跳过业务文件写入。
+- 使用合成笔记和隔离 vault 验证真实 DeepSeek `--dry-run` 与 `--analyze`。干跑没有生成业务文件，完整分析生成了可在 Chrome 播放和暂停的八步剧本。删除导出后，重复分析从状态恢复场景，摘要和场景导演的调用次数均为零。
+- 80 项 Python 回归、10 项 Node 场景检查及 Chrome 的 800px/1200px 回归通过。浏览器回归覆盖记忆场景、版本不兼容时回退、暂停恢复、素材降级和重复挂载。
+- 浏览器审查发现较长的生成气泡可能越出靠边的房间位置。渲染时将气泡限制在舞台内，并在 1200px 和 390px 下检查长气泡完整显示。
+- 阶段使用独立分支 `codex/phase-4b-memory-scene`，以 Field Journal 分支为 PR 基线。合成测试 vault 的审查截图展示 [桌面记忆场景](screenshots/phase-4b/memory-scene-desktop.png)、[移动端暂停](screenshots/phase-4b/memory-scene-mobile-paused.png) 和 [离线示例回退](screenshots/phase-4b/offline-fallback.png)。根目录 `AGENTS.md` 记录每阶段分支、PR 和截图交付要求。

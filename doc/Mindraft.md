@@ -171,7 +171,7 @@ notes-vault/
 └── .mindraft/                    # AI 分析产物（隐藏目录，非笔记；ADR-014）
     ├── memory.json               # 蒸馏记忆（核心状态文件，含 history_archive 统一归档）
     ├── relationships.json        # Phase 5 规划，MVP 后
-    └── scene_state.json          # Phase 4B/C 规划，像素世界权威状态
+    └── scene_state.json          # 像素世界权威状态
 ```
 
 > 运行日志与进程锁不在笔记仓库：`mindraft/logs/process_log.jsonl`、`mindraft/.mindraft.lock`。
@@ -222,7 +222,7 @@ mindraft/
 │       ├── recent_notes.json      # 最近处理笔记列表
 │       ├── roadmap.json           # 归档历史时间轴（已实现，ADR-016 单数据源）
 │       ├── profile.json           # 已实现的性格侧写
-│       └── scene.json             # 像素世界场景剧本（Phase 4B/C 规划）
+│       └── scene.json             # 像素世界场景剧本
 │
 ├── config.yml                    # 配置文件
 ├── run.py                        # 一键入口
@@ -637,7 +637,7 @@ active_memory 分两个区（2026-08-18 grilling 第二轮决策）：
 
 <a id="pixel-world-design"></a>
 
-### 5.6 像素世界用户形象（Phase 4 MVP，尚未实现）
+### 5.6 像素世界用户形象（Phase 4 MVP）
 
 > 2026-09-12 ADR-019：像素世界直接替代原 Text Card 形象方案。Work Me / Home Me 移至未来目标，不生成双画像、不做双场景切换。既有 `profile.json` 性格侧写保留，它不是被取消的 Text Card 渲染器。
 
@@ -675,9 +675,9 @@ active_memory 分两个区（2026-08-18 grilling 第二轮决策）：
 |------|------------|
 | `dashboard/assets/assets_manifest.json` | 版本、资源 id、相对路径、尺寸、动画名、物件槽位类型、可用交互动作；AI 只接收筛选过的目录，不接收图片或全部资源路径 |
 | 固定基础场景 fixture | 网格、阻挡格、角色 skin、起点、槽位与合法站点；纳入版本控制，4A 用它在无 AI 时展示明确标注的示例 |
-| `{vault}/.mindraft/scene_state.json` | `schema_version`、`revision`、`input_hash`、manifest 版本、稳定角色 id、当前房间/物件、剧本、状态文本、生成时间、追加式 `evolution_log` |
+| `{vault}/.mindraft/scene_state.json` | `schema_version`、`revision`、`input_hash`、`generated_at`、`activity`、`emote` 和追加式 `evolution_log`。`scene` 保存含素材版本、房间、角色、物件、状态文本和剧本的完整渲染场景。 |
 | `dashboard/data/scene.json` | 仅渲染需要的当前状态与版本/说明，不含历史记忆、原笔记、API key、完整演化日志 |
-| `scripts/scene.py`（规划） | 输入摘要、触发判断、调用导演、校验、在副本上应用变更、原子保存、场景投影导出 |
+| `scripts/scene.py` | 输入哈希、触发判断、调用导演、校验、应用行为变更、原子保存、场景投影导出 |
 | `pixel_world_renderer.mjs` | `mount(container, scene, manifest)` / `update(scene)` / `destroy()`；支持暂停与恢复，只解释数据，不修改后端状态 |
 
 后端分配稳定物件 id（基于槽位），LLM 不得重定义角色 id、房间尺寸、地形、资源路径或版本。4B 的导演输出为受限的 `activity`、`emote`、`bubble`、`description` 及最多 12 步剧本；4C 再增加 `add_prop(slot_id, asset_id)`，最多每次新增一个物件。不允许通用 JSON Patch、DELETE、任意坐标或任意动作。保留旧物件，满槽后仍可更新行为，不继续累积可见物件。
@@ -689,7 +689,7 @@ JSON Schema 校验类型、枚举、长度、数量；语义校验必须验证�
 - 首次无状态：代码建立基础房间和固定角色；有非空观察（而非仅有空的五域字典）才调用导演进行初始行为设置（Genesis）。记忆为空时显示明确标注的示例/等待状态，不编造用户画像。
 - 后续有变化：比较独立的场景 `input_hash`（active_memory + manifest 版本 + 场景 schema/导演规则版本），在已有场景上应用允许的更新。压缩可能改变表达并触发一次更新，但不意味着必须增加道具。
 - 输入不变：零场景 LLM 调用。变化时最多一次逻辑导演调用（校验或调用失败只重试一次），与现有摘要调用独立；不读取原笔记全集或演化历史作为输入。
-- 成功：一次 `safe_write_json()` 同时写入新状态、成功输入 hash 和演化记录，再导出 scene.json。先验证完整候选，再写磁盘；全量重建不由 LLM 或“重大生活转变”自动触发。
+- 成功：一次 `safe_write_json()` 同时写入新状态、成功输入 hash 和演化记录，再导出 scene.json。导演保留原行为时只更新成功输入 hash，保留原修订号和生成时间。全量重建由 `--rebuild` 触发。
 - 失败：保留旧状态、旧 hash 和旧导出，下次分析重试；首次生成失败使用基础示例。坏状态文件不视为“首次运行”，明确报错并保留现场。
 - 导出中断：磁盘 state 是权威来源，scene.json 缺失/版本不符时无需 LLM 即可重导出。素材版本不兼容时不自动重置，先提示更换回兼容素材/执行明确迁移。
 - 历史：`evolution_log` 追加实际成功的变更和输入 hash；不将旧记录发送给 LLM。MVP 不做回放功能，也不把场景历史混入记忆 `history_archive`。
@@ -868,7 +868,7 @@ run.py 执行
     │     ├── 生成 recent_notes.json（最近处理笔记，processed_at 优先取 frontmatter，旧文件缺失时回退 mtime）
     │     ├── 生成 roadmap.json（from history_archive，ADR-016）（Phase 3 已实现）
     │     ├── 生成 profile.json（MBTI 风格描述）（Phase 3 已实现）
-    │     ├── 生成像素世界场景剧本（Phase 4B/C 规划）
+    │     ├── 生成像素世界场景剧本
     │     │     └── LLM 基于 active_memory + 精简 manifest + 当前场景状态
     │     │             Genesis 基础房间 + AI 行为 / Evolution 受限变更
     │     │             写入 {vault}/.mindraft/scene_state.json
@@ -1021,7 +1021,7 @@ run.py 执行
 
 ### Phase 4 — 像素世界用户形象 MVP
 
-**状态**：4A 已接入离线示例，4B 和 4C 待实施。Phase 4 替代原 Text Card，并吸收原 Phase 6–7。原编号保留在历史日志中（ADR-019）。
+**状态**：4A 已接入离线示例，4B 已接入记忆驱动行为，4C 待实施。Phase 4 替代原 Text Card，并吸收原 Phase 6–7。原编号保留在历史日志中（ADR-019）。
 
 **MVP 交付定义**：已有笔记处理和 Dashboard，加上一个依据记忆改变行为、随时间有限演化的像素小人世界。没有 Work Me / Home Me 双画像，也不以笔记关联、URL 抓取或用户互动为前置条件。
 
