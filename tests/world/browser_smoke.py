@@ -20,6 +20,11 @@ NOTE = {
     "processed_at": TIMESTAMP,
     "path": "/ai_notes/life/daily/sample.md",
 }
+SLUG_NOTE = {
+    **NOTE,
+    "title": "productive-friday",
+    "path": "/ai_notes/life/daily/productive-friday.md",
+}
 SAMPLE_DATA = {
     "/data/config.json": {"dashboard_title": "Mindraft · 示例数据"},
     "/data/summaries.json": {
@@ -34,11 +39,11 @@ SAMPLE_DATA = {
         },
         "tag_candidates": {
             "晚间写作": {"status": "active", "count": 3},
-            "阅读": {"status": "candidate", "count": 1},
+            "阅读": {"status": "pending", "count": 1},
         },
     },
     "/data/stats.json": {"generated_at": TIMESTAMP, "total_notes": 1},
-    "/data/recent_notes.json": {"notes": [NOTE]},
+    "/data/recent_notes.json": {"notes": [NOTE, SLUG_NOTE]},
     "/data/profile.json": {"mbti_description": "倾向于从独处和写作中整理思路。"},
     "/data/roadmap.json": {
         "nodes": [{
@@ -92,15 +97,24 @@ def check_dashboard(page, base_url, output, width):
     expect(page.locator("#daily-insight-text")).to_have_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])
     expect(page.locator("#profile-text")).to_have_text(SAMPLE_DATA["/data/profile.json"]["mbti_description"])
     expect(page.locator("#roadmap-list li")).to_have_count(1)
-    expect(page.locator("#recent-notes-list a")).to_have_text(NOTE["title"])
+    expect(page.locator("#recent-notes-list a")).to_have_text([NOTE["title"], "Productive Friday"])
+    expect(page.get_by_role("link", name="Productive Friday")).to_have_attribute("href", SLUG_NOTE["path"])
     expect(page.locator("#domain-list dt")).to_have_text(["工作", "生活", "成长", "身心", "自我"])
-    expect(page.locator("#tag-candidates-list .active-tag")).to_contain_text("晚间写作")
-    expect(page.locator("#tag-candidates-list li")).to_have_count(2)
+    expect(page.locator("#active-tags-list li")).to_have_count(1)
+    expect(page.locator("#active-tags-list li")).to_contain_text("晚间写作")
+    expect(page.locator("#active-tags-list .tag-count")).to_have_text("3 篇")
     expect(page.locator("#journal-date")).to_have_attribute("datetime", "2026-11-30T12:00:00.000Z")
     expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
     button = page.get_by_role("button", name="暂停", exact=True)
     expect(button).to_be_visible()
     canvas = page.locator("#world-room canvas")
+    room = page.locator("#world-section").bounding_box()
+    insight = page.locator("#daily-insight-section").bounding_box()
+    assert canvas.bounding_box()["width"] >= 560, "The desktop room should have a wide stage"
+    assert insight["y"] >= room["y"] + room["height"], "The insight belongs below the room"
+    assert abs(insight["width"] - room["width"]) <= 1, "The insight and room should fill the same column"
+    if width == 1200:
+        assert page.locator("#daily-insight-text").bounding_box()["width"] >= 940, "Use the full reading panel"
     page.clock.run_for(700)
     playing = canvas.screenshot()
 
@@ -189,12 +203,17 @@ def check_dashboard_fallbacks(browser, base_url, output):
                 route.fulfill(json=runtime)
 
         page.route("**/runtime-config.json*", runtime_response)
+        page.route("**/data/summaries.json*", lambda route: route.fulfill(json={
+            **SAMPLE_DATA["/data/summaries.json"],
+            "tag_candidates": {"阅读": {"status": "pending", "count": 1}},
+        }))
         page.goto(base_url)
         expect(page.locator("#daily-insight-text")).to_have_text(SAMPLE_DATA["/data/summaries.json"]["daily_insight"])
         expect(page.locator("#dashboard-title")).to_have_text(
             "我的笔记" if runtime else SAMPLE_DATA["/data/config.json"]["dashboard_title"]
         )
         expect(page.locator("#world-section")).to_be_hidden()
+        expect(page.locator("#active-tags-section")).to_be_hidden()
         assert not any(path.startswith(("/fixtures/", "/assets/", "/renderers/", "/vendor/"))
                        for path in requests), requests
         if runtime is not None:

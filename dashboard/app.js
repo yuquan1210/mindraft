@@ -10,8 +10,8 @@
     const domainSection = document.getElementById('domain-summaries');
     const domainList = document.getElementById('domain-list');
     const domainsLink = document.getElementById('domains-link');
-    const tagCandidatesSection = document.getElementById('tag-candidates-section');
-    const tagCandidatesList = document.getElementById('tag-candidates-list');
+    const activeTagsSection = document.getElementById('active-tags-section');
+    const activeTagsList = document.getElementById('active-tags-list');
     const recentNotesSection = document.getElementById('recent-notes-section');
     const recentNotesList = document.getElementById('recent-notes-list');
 
@@ -68,6 +68,12 @@
     function showTitle(title) {
         titleEl.textContent = title;
         wordmarkMark.hidden = title !== 'Mindraft';
+    }
+
+    function formatNoteTitle(note) {
+        const title = note.title || note.filename || '未命名笔记';
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(title) || !/[a-z]/.test(title)) return title;
+        return title.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
     }
 
     let runtimeTitle;
@@ -168,26 +174,23 @@
             }
         }
 
-        if (summaries && summaries.tag_candidates && Object.keys(summaries.tag_candidates).length > 0) {
-            for (const [tag, info] of Object.entries(summaries.tag_candidates)) {
-                const li = document.createElement('li');
-                li.classList.toggle('active-tag', info.status === 'active');
-                li.title = info.status === 'active' ? '活跃标签（至少 3 篇原笔记）' : '候选标签';
-                const count = document.createElement('span');
-                count.className = 'tag-count';
-                count.textContent = String(info.count || 0);
-                li.append(tag, count);
-                tagCandidatesList.appendChild(li);
-            }
-            tagCandidatesSection.hidden = false;
+        for (const [tag, info] of Object.entries(summaries?.tag_candidates || {})) {
+            if (info?.status !== 'active') continue;
+            const li = document.createElement('li');
+            const count = document.createElement('span');
+            count.className = 'tag-count';
+            count.textContent = `${info.count} 篇`;
+            li.append(tag, count);
+            activeTagsList.appendChild(li);
         }
+        activeTagsSection.hidden = activeTagsList.childElementCount === 0;
 
         if (recentNotes && recentNotes.notes && recentNotes.notes.length > 0) {
             for (const note of recentNotes.notes) {
                 const li = document.createElement('li');
                 const a = document.createElement('a');
                 a.href = note.path || '#';
-                a.textContent = note.title || note.filename || '未命名笔记';
+                a.textContent = formatNoteTitle(note);
                 a.target = '_blank';
                 a.rel = 'noopener';
                 const meta = document.createElement('div');
