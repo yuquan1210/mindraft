@@ -96,6 +96,75 @@ body {
     margin-bottom: 24px;
 }
 
+.world-card {
+    margin-bottom: 24px;
+}
+
+.world-card-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.world-card-heading h2 {
+    margin: 0;
+    color: var(--text);
+}
+
+.world-card-heading span,
+#world-status {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+}
+
+.world-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(9rem, 2fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.world-card-details {
+    grid-column: 2;
+}
+
+#world-playback {
+    margin-top: 16px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+#world-playback:hover,
+#world-playback:focus-visible {
+    border-color: var(--accent);
+}
+
+#world-status {
+    margin-top: 8px;
+}
+
+.world-stage[hidden] + .world-card-details {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 620px) {
+    .world-card-body {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .world-card-details {
+        grid-column: 1;
+    }
+}
+
 #daily-insight-section {
     margin-bottom: 24px;
 }

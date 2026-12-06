@@ -147,7 +147,7 @@ def test_legacy_state_can_be_read_without_migration(tmp_path):
 def test_http_serves_dashboard_and_generated_note_only(tmp_path):
     from http.server import ThreadingHTTPServer
     from threading import Thread
-    from urllib.request import urlopen
+    from urllib.request import Request, urlopen
     from urllib.error import HTTPError
     from scripts.serve import make_handler
 
@@ -159,7 +159,13 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
     (vault / 'ai_notes' / 'note.md').write_text('generated note')
     (vault / 'raw_notes').mkdir()
     (vault / 'raw_notes' / 'private.md').write_text('private')
-    handler = make_handler({'notes_vault_path': str(vault)}, dashboard)
+    handler = make_handler({
+        'notes_vault_path': str(vault),
+        'dashboard_title': '我的笔记',
+        'llm_provider': 'private-provider',
+        'api_keys': {'private-provider': 'secret-key'},
+        'pixel_world': {'enabled': False, 'fixture': '/raw_notes/private.md'},
+    }, dashboard)
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         thread = Thread(target=server.serve_forever)
         thread.start()
@@ -169,6 +175,19 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
                 assert b'Mindraft' in response.read()
             with urlopen(base + '/ai_notes/note.md') as response:
                 assert response.read() == b'generated note'
+            with urlopen(base + '/runtime-config.json?t=1') as response:
+                assert response.headers['Cache-Control'] == 'no-store'
+                assert json.load(response) == {
+                    'dashboard_title': '我的笔记',
+                    'pixel_world': {
+                        'enabled': False,
+                        'renderer': 'pixel_world',
+                        'fixture': 'fixtures/studio-scene.json',
+                    },
+                }
+            with urlopen(Request(base + '/runtime-config.json', method='HEAD')) as response:
+                assert response.headers.get_content_type() == 'application/json'
+                assert response.read() == b''
             for route in ['/raw_notes/private.md', '/ai_notes/', '/ai_notes/%2e%2e/raw_notes/private.md']:
                 with pytest.raises(HTTPError) as error:
                     urlopen(base + route)

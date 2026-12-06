@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mindraft Dashboard</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="world/stage.css">
 </head>
 <body>
     <div class="container">
@@ -14,6 +15,21 @@
         </header>
 
         <main id="main-content">
+            <section id="world-section" class="card world-card" aria-labelledby="world-heading" hidden>
+                <header class="world-card-heading">
+                    <h2 id="world-heading">窗边工作室</h2>
+                    <span>离线示例</span>
+                </header>
+                <div class="world-card-body">
+                    <div id="world-room" class="world-stage"></div>
+                    <div class="world-card-details">
+                        <p id="world-description">在窗边写几行笔记，再泡一杯茶。</p>
+                        <button id="world-playback" type="button" aria-controls="world-room" hidden>暂停</button>
+                        <p id="world-status" role="status">正在加载示例场景…</p>
+                    </div>
+                </div>
+            </section>
+
             <section id="empty-state" class="empty-state hidden">
                 <h2>还没有生成 dashboard 数据</h2>
                 <p>请先运行：<code>python run.py --analyze</code></p>
