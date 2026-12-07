@@ -680,7 +680,7 @@ active_memory 分两个区（2026-08-18 grilling 第二轮决策）：
 | `scripts/scene.py` | 输入哈希、触发判断、调用导演、校验、应用行为变更、原子保存、场景投影导出 |
 | `pixel_world_renderer.mjs` | `mount(container, scene, manifest)` / `update(scene)` / `destroy()`；支持暂停与恢复，只解释数据，不修改后端状态 |
 
-后端分配稳定物件 id（基于槽位），LLM 不得重定义角色 id、房间尺寸、地形、资源路径或版本。4B 的导演输出为受限的 `activity`、`emote`、`bubble`、`description` 及最多 12 步剧本；4C 再增加 `add_prop(slot_id, asset_id)`，最多每次新增一个物件。不允许通用 JSON Patch、DELETE、任意坐标或任意动作。保留旧物件，满槽后仍可更新行为，不继续累积可见物件。
+后端按槽位分配稳定物件 id（`prop-<slot_id>`），LLM 不得重定义角色 id、房间尺寸、地形、资源路径或版本。4B 的导演输出为受限的 `activity`、`emote`、`bubble`、`description` 及最多 12 步剧本。4C 增加可选的 `add_prop`，用 `slot_id` 和 `asset_id` 指定一件目录内的物件，剧本可在同一次响应中安排与它交互。不允许通用 JSON Patch、DELETE、任意坐标或任意动作。保留旧物件，满槽后仍可更新行为，不继续累积可见物件。
 
 JSON Schema 校验类型、枚举、长度、数量；语义校验必须验证资源存在、动画/交互受素材支持、槽位兼容且未占用、站点可达、整个剧本及循环回程可执行。16×12 固定网格用确定性 BFS 寻路；路径由代码计算，不由 LLM 猜。运行时超时或资源加载失败进入 idle/静态状态，不阻塞其他卡片。
 
@@ -692,7 +692,7 @@ JSON Schema 校验类型、枚举、长度、数量；语义校验必须验证�
 - 成功：一次 `safe_write_json()` 同时写入新状态、成功输入 hash 和演化记录，再导出 scene.json。导演保留原行为时只更新成功输入 hash，保留原修订号和生成时间。全量重建由 `--rebuild` 触发。
 - 失败：保留旧状态、旧 hash 和旧导出，下次分析重试；首次生成失败使用基础示例。坏状态文件不视为“首次运行”，明确报错并保留现场。
 - 导出中断：磁盘 state 是权威来源，scene.json 缺失/版本不符时无需 LLM 即可重导出。素材版本不兼容时不自动重置，先提示更换回兼容素材/执行明确迁移。
-- 历史：`evolution_log` 追加实际成功的变更和输入 hash；不将旧记录发送给 LLM。MVP 不做回放功能，也不把场景历史混入记忆 `history_archive`。
+- 历史：`evolution_log` 追加实际成功的变更和输入 hash。新增物件时在变更中记录 `add_prop`，读取时以基础场景和追加记录核对当前物件。4B 状态可以直接读取，旧记录不发送给 LLM。MVP 不做回放功能，也不把场景历史混入记忆 `history_archive`。
 
 `--analyze` 和默认流程在同一进程锁内更新场景；`--dry-run` 使用当前模拟记忆调用导演但不写 scene_state/scene；`--dashboard` 仅展示已有场景或随包示例。像素世界开启后，缺 scene.json 只触发场景修复，不让已有 summaries/profile 被迫重新调用 LLM。`--rebuild` 在 Phase 4 接入时明确扩展为一并清理 scene_state，重新创建世界；普通失败绝不建议用 rebuild 兜底。
 
@@ -1021,7 +1021,7 @@ run.py 执行
 
 ### Phase 4 — 像素世界用户形象 MVP
 
-**状态**：4A 已接入离线示例，4B 已接入记忆驱动行为，4C 待实施。Phase 4 替代原 Text Card，并吸收原 Phase 6–7。原编号保留在历史日志中（ADR-019）。
+**状态**：4A 已接入离线示例，4B 已接入记忆驱动行为，4C 已实现有限增量进化并通过技术验证，待用户验收。Phase 4 替代原 Text Card，并吸收原 Phase 6–7。原编号保留在历史日志中（ADR-019）。
 
 **MVP 交付定义**：已有笔记处理和 Dashboard，加上一个依据记忆改变行为、随时间有限演化的像素小人世界。没有 Work Me / Home Me 双画像，也不以笔记关联、URL 抓取或用户互动为前置条件。
 

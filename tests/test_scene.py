@@ -20,6 +20,16 @@ def behavior(activity="writing", script=None, description="在书桌前整理思
     }
 
 
+def bookshelf_response():
+    return {
+        **behavior("reflecting", [
+            {"action": "walk_to", "station_id": "at_east_wall"},
+            {"action": "interact", "prop_id": "prop-east_wall", "interaction": "read", "seconds": 3},
+        ], "从书架挑一本书，翻读几页。"),
+        "add_prop": {"slot_id": "east_wall", "asset_id": "bookshelf"},
+    }
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     dashboard = tmp_path / "dashboard"
@@ -109,8 +119,78 @@ def test_cache_repairs_projection_and_records_only_actual_changes(world):
     assert director.chat_json.call_count == 3
 
 
+def test_adds_one_prop_then_updates_behavior_and_restores_projection(world):
+    config, state_path, export, director, _ = world
+    scene.generate_scene(config, memory_for())
+    initial = scene._read_json(state_path)
+    director.chat_json.return_value = bookshelf_response()
+    reading = memory_for(value="每天从书架挑一本书读几页，摘录到笔记本。")
+    scene.generate_scene(config, reading)
+    evolved = scene._read_json(state_path)
+    added = {"id": "prop-east_wall", "slot_id": "east_wall", "asset_id": "bookshelf"}
+    assert evolved["scene"]["props"] == [*initial["scene"]["props"], added]
+    for field in ("room", "character", "manifest_version"):
+        assert evolved["scene"][field] == initial["scene"][field]
+    assert evolved["scene"]["script"][-1]["prop_id"] == added["id"]
+    assert evolved["evolution_log"][0] == initial["evolution_log"][0]
+    assert evolved["evolution_log"][1]["changes"]["add_prop"] == bookshelf_response()["add_prop"]
+    assert scene._read_json(export) == evolved["scene"]
+
+    export.unlink()
+    scene.generate_scene(config, reading)
+    assert scene._read_json(export) == evolved["scene"]
+    assert scene._read_json(state_path) == evolved
+    assert director.chat_json.call_count == 2
+
+    director.chat_json.return_value = behavior(description="回到书桌继续写。")
+    scene.generate_scene(config, memory_for(value="看完几页，回到书桌补写。"))
+    latest = scene._read_json(state_path)
+    assert latest["scene"]["props"] == evolved["scene"]["props"]
+    assert "add_prop" not in latest["evolution_log"][-1]["changes"]
+    context = json.loads(director.chat_json.call_args.kwargs["user"])
+    assert "add_prop" not in context["current_behavior"]
+    assert "east_wall" not in context["catalog"]["available_props"]
+    assert context["catalog"]["props"][added["id"]]["interactions"] == ["read"]
+
+
+def test_full_room_keeps_inventory_through_twenty_updates(world):
+    config, state_path, export, director, _ = world
+    first = {**behavior(), "add_prop": {"slot_id": "east_wall", "asset_id": "bookshelf"}}
+    second = {**behavior(), "add_prop": {"slot_id": "west_corner", "asset_id": "plant_stand"}}
+    director.chat_json.return_value = first
+    scene.generate_scene(config, memory_for())
+    director.chat_json.return_value = second
+    scene.generate_scene(config, memory_for(value="每天给室内的绿植浇水。"))
+    full = scene._read_json(state_path)
+    assert len(full["scene"]["props"]) == len(full["scene"]["room"]["slots"])
+    assert full["evolution_log"][-1]["changes"] == {"add_prop": second["add_prop"]}
+
+    for revision in range(3, 23):
+        response = behavior(description=f"继续写作，第 {revision} 次修订。")
+        director.chat_json.side_effect = [first, response] if revision == 3 else None
+        director.chat_json.return_value = response
+        memory = memory_for(value=f"第 {revision} 次记下写作进度。")
+        scene.generate_scene(config, memory)
+        state = scene._read_json(state_path)
+        assert state["revision"] == revision
+        assert state["scene"]["props"] == full["scene"]["props"]
+        assert set(state["evolution_log"][-1]["changes"]) == {"description"}
+        catalog = json.loads(director.chat_json.call_args.kwargs["user"])["catalog"]
+        assert catalog["available_props"] == {}
+    assert director.chat_json.call_count == 23
+    assert state["evolution_log"][:2] == full["evolution_log"]
+    assert scene._read_json(export) == state["scene"]
+
+
 @pytest.mark.parametrize("invalid", [
     {**behavior(), "room": {}},
+    {**behavior(), "add_prop": [{"slot_id": "east_wall", "asset_id": "bookshelf"}]},
+    {**behavior(), "add_prop": {"slot_id": "east_wall", "asset_id": "bookshelf", "id": "fake-id"}},
+    {**behavior(), "add_prop": {"slot_id": "desk", "asset_id": "bookshelf"}},
+    {**behavior(), "add_prop": {"slot_id": "outside", "asset_id": "bookshelf"}},
+    {**behavior(), "add_prop": {"slot_id": "east_wall", "asset_id": "missing"}},
+    {**behavior(), "add_prop": {"slot_id": "east_wall", "asset_id": "writing_desk"}},
+    {**bookshelf_response(), "add_prop": {"slot_id": "west_corner", "asset_id": "bookshelf"}},
     behavior(description="\ufeff"),
     behavior(description="\ud800"),
     behavior(script=[{"action": "walk_to", "station_id": "outside"}]),
@@ -148,6 +228,15 @@ def test_disconnected_fixed_room_is_rejected_before_call(world):
         scene._scene_catalog(fixture, manifest, scene.DASHBOARD_DIR / "assets")
 
 
+def test_slot_that_would_block_a_station_is_not_offered(world):
+    fixture = scene._read_json(scene.DASHBOARD_DIR / "fixtures" / "studio-scene.json")
+    manifest = scene._read_json(scene.DASHBOARD_DIR / "assets" / "assets_manifest.json")
+    fixture["room"]["grid"][5] = "#.........#.#..#"
+    catalog, _ = scene._scene_catalog(fixture, manifest, scene.DASHBOARD_DIR / "assets")
+    assert "east_wall" not in catalog["available_props"]
+    assert "west_corner" in catalog["available_props"]
+
+
 def test_empty_disabled_first_failure_and_dry_run(world):
     config, state_path, export, director, factory = world
     scene.generate_scene(config, create_initial_memory())
@@ -160,14 +249,18 @@ def test_empty_disabled_first_failure_and_dry_run(world):
     assert not state_path.exists() and not export.exists()
 
     director.chat_json.side_effect = None
+    director.chat_json.return_value = bookshelf_response()
     scene.generate_scene(config, memory_for(), dry_run=True)
     assert director.chat_json.call_count == 3
     assert not state_path.exists() and not export.exists()
 
 
-@pytest.mark.parametrize("problem", ["bad JSON", "wrong type", "wrong manifest", "bad revision"])
+@pytest.mark.parametrize("problem", [
+    "bad JSON", "wrong type", "wrong manifest", "bad revision", "changed prop ID", "changed history",
+])
 def test_corrupt_or_incompatible_state_is_retained(world, problem, caplog):
-    config, state_path, export, _, factory = world
+    config, state_path, export, director, factory = world
+    director.chat_json.return_value = bookshelf_response()
     scene.generate_scene(config, memory_for())
     state = scene._read_json(state_path)
     if problem == "bad JSON":
@@ -176,6 +269,12 @@ def test_corrupt_or_incompatible_state_is_retained(world, problem, caplog):
         utils.safe_write_json(state_path, [])
     elif problem == "wrong manifest":
         state["scene"]["manifest_version"] = "9.0.0"
+        utils.safe_write_json(state_path, state)
+    elif problem == "changed prop ID":
+        state["scene"]["props"][-1]["id"] = "replacement"
+        utils.safe_write_json(state_path, state)
+    elif problem == "changed history":
+        state["evolution_log"][0]["changes"]["add_prop"]["slot_id"] = "west_corner"
         utils.safe_write_json(state_path, state)
     else:
         state["revision"] += 1
@@ -201,8 +300,8 @@ def test_interrupted_write_recovers_on_next_analysis(world, monkeypatch, failed_
             raise OSError("disk full")
         utils.safe_write_json(path, data)
 
-    director.chat_json.return_value = behavior(description="再写几行。")
-    changed = memory_for(value="继续写作。")
+    director.chat_json.return_value = bookshelf_response()
+    changed = memory_for(value="每晚阅读。")
     with monkeypatch.context() as patch:
         patch.setattr(scene, "safe_write_json", write)
         scene.generate_scene(config, changed)
@@ -212,6 +311,8 @@ def test_interrupted_write_recovers_on_next_analysis(world, monkeypatch, failed_
     scene.generate_scene(config, changed)
     assert scene._read_json(export) == scene._read_json(state_path)["scene"]
     assert scene._read_json(state_path)["revision"] == 2
+    assert len(scene._read_json(export)["props"]) == 3
+    assert scene._read_json(state_path)["evolution_log"][-1]["changes"]["add_prop"] == bookshelf_response()["add_prop"]
     assert director.chat_json.call_count == (3 if failed_target == "state" else 2)
 
 

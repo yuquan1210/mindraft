@@ -8,7 +8,7 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 当前已完成 Phase 1–3：笔记处理、Dashboard、两区记忆压缩和跨周快照。
 
-**Phase 4 像素世界 MVP** 已接入离线单房间渲染（4A）和记忆驱动行为（4B），有限增量进化（4C）待实施。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
+**Phase 4 像素世界 MVP** 已接入离线单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C），待最终验收。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
 
 ## Dashboard 像素房间
 
@@ -18,7 +18,9 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 可关闭场景生成，重启服务后也会隐藏 Dashboard 上的工作室。离线示例也可通过 [独立预览](http://127.0.0.1:8765/world-preview.html) 查看。如果修改过 `dashboard_port`，请用相应端口。
 
-默认运行和 `python run.py --analyze` 会利用近期记忆安排角色动作。成功状态保存在 vault 的 `.mindraft/scene_state.json`，Dashboard 读取 `dashboard/data/scene.json`。场景输入相同时复用原场景，此时 `--analyze` 可以从状态恢复缺失或损坏的导出，跳过导演调用。导演更新失败时保留上一次成功场景。状态损坏或素材版本不兼容时请查看 `logs/process_log.jsonl`，并使用备份状态或恢复兼容素材。
+默认运行和 `python run.py --analyze` 会利用近期记忆安排角色动作。持续阅读或养护植物等有明确依据的习惯，可以给空槽添一件物件。每次更新最多添一件，保留角色、房间和旧物件。满槽或缺少合适素材时仍可更新行为。场景可能跨多篇笔记保持不变。
+
+成功状态和演化记录一起保存在 vault 的 `.mindraft/scene_state.json`，兼容原有 4B 状态。Dashboard 读取 `dashboard/data/scene.json`。场景输入相同时复用原场景，此时 `--analyze` 可以从状态恢复缺失或损坏的导出，跳过导演调用。可以用 `--dry-run` 试跑并验证导演输出，场景状态和导出均保持原样。导演更新失败时保留上一次成功场景。状态损坏或素材版本不兼容时请查看 `logs/process_log.jsonl`，并使用备份状态或恢复兼容素材。
 
 渲染使用仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
 
@@ -31,7 +33,7 @@ python -m pytest -q tests/test_world_contract.py tests/test_scene.py
 node --test tests/world/scene.test.mjs
 ```
 
-浏览器验证使用 Playwright。下列命令会启动本地服务并注入合成数据，在 800px 和 1200px 验证 Dashboard 和独立预览，检查记忆场景、暂停恢复、离线降级及渲染器重复更新。可加 `--soak` 验证连续播放 10 分钟。有本机 Chrome 时可用 `--channel chrome` 跳过 Chromium 下载。
+浏览器验证使用 Playwright。下列命令会启动本地服务并注入合成数据，在 800px 和 1200px 验证 Dashboard 和独立预览。测试覆盖新增物件交互、暂停恢复、素材缺失时的离线降级及渲染器连续更新。可加 `--soak` 验证连续播放 10 分钟。有本机 Chrome 时可用 `--channel chrome` 跳过 Chromium 下载。
 
 ```bash
 python -m pip install playwright

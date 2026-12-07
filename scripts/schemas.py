@@ -111,7 +111,15 @@ def scene_director_schema(scene_schema: dict) -> dict:
         "type": "object",
         "additionalProperties": False,
         "required": list(properties),
-        "properties": properties,
+        "properties": {
+            **properties,
+            "add_prop": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["slot_id", "asset_id"],
+                "properties": {field: {"$ref": "#/$defs/id"} for field in ("slot_id", "asset_id")},
+            },
+        },
     }
 
 
