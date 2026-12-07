@@ -5,16 +5,15 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-import yaml
-
 from scripts.memory import maybe_generate_weekly_snapshot, observations, iso_week
 from scripts.memory_state import DOMAINS, load_memory as _load_memory
 from scripts.skill_loader import build_system_prompt
 from scripts.llm_calls import call_with_retry
 from scripts.llm_factory import get_llm
 from scripts.prompts import DASHBOARD_SUMMARY_ROLE
+from scripts.recent_notes import build_recent_notes
 from scripts.schemas import DASHBOARD_SUMMARY_SCHEMA
-from scripts.utils import safe_write_json, load_config, get_memory_path
+from scripts.utils import safe_write_json, load_config, get_memory_path, get_ai_note_index_path
 
 logger = logging.getLogger("mindraft")
 
@@ -45,7 +44,7 @@ def generate_dashboard_data(config: dict, dry_run: bool = False, memory=None):
     memory_hash = _memory_hash(memory)
     cached = not dry_run and _dashboard_up_to_date(dashboard_data_dir, memory_hash)
 
-    recent_notes = _build_recent_notes(memory, ai_notes_dir)
+    recent_notes = build_recent_notes(memory, ai_notes_dir, get_ai_note_index_path(config), dry_run=dry_run)
     stats = _build_stats(memory, ai_notes_dir)
 
     # 调用 LLM 生成 summaries
@@ -125,56 +124,6 @@ def _dashboard_up_to_date(dashboard_data_dir: Path, memory_hash: str) -> bool:
     except Exception:
         return False
     return existing.get("memory_hash") == memory_hash
-
-
-def _build_recent_notes(memory: dict, ai_notes_dir: Path) -> dict:
-    """
-    基于 processed_notes 顺序，从 ai_notes/ 中提取最近 10 篇小笔记的元数据。
-    一篇原笔记可能拆分为多篇 ai_note（frontmatter part 标记序号），每篇各成一个条目。
-    """
-    processed = memory.get("meta", {}).get("processed_notes", [])
-    # 建立 source -> ai_note 路径列表的映射（一篇原笔记可对应多篇）
-    source_to_ai_notes = {}
-    if ai_notes_dir.exists():
-        for ai_path in sorted(ai_notes_dir.rglob("*.md")):
-            try:
-                frontmatter = _extract_frontmatter(ai_path.read_text(encoding="utf-8"))
-                source = frontmatter.get("source", "")
-                if source:
-                    source_to_ai_notes.setdefault(source, []).append(
-                        (frontmatter.get("part", ""), ai_path)
-                    )
-            except Exception as e:
-                logger.warning(f"解析 ai_note 失败 {ai_path}: {e}")
-
-    notes = []
-    for raw_name in processed:
-        source_key = f"raw_notes/{raw_name}"
-        ai_entries = source_to_ai_notes.get(source_key, [])
-        for _, ai_path in sorted(ai_entries, key=lambda e: e[0]):
-            try:
-                frontmatter = _extract_frontmatter(ai_path.read_text(encoding="utf-8"))
-                category = frontmatter.get("category", "").split("/")[0]
-                if category not in DOMAINS:
-                    continue
-                stat = ai_path.stat()
-                processed_at = frontmatter.get("processed_at") or datetime.fromtimestamp(stat.st_mtime).isoformat()
-                notes.append(
-                    {
-                        "filename": raw_name,
-                        "title": frontmatter.get("title", raw_name),
-                        "category": category,
-                        "slug": ai_path.stem,
-                        "path": str(ai_path.relative_to(ai_notes_dir.parent)),
-                        "processed_at": processed_at,
-                    }
-                )
-            except Exception as e:
-                logger.warning(f"构建 recent_notes 条目失败 {ai_path}: {e}")
-
-    # 按 processed_notes 顺序，最后处理的在最前；取 10 篇
-    notes = notes[::-1][:10]
-    return {"notes": notes}
 
 
 def _build_stats(memory: dict, ai_notes_dir: Path) -> dict:
@@ -264,19 +213,6 @@ def _build_roadmap(memory):
                       "keywords": keywords, "tags": list(entry.get("tags", {}))[:5],
                       "description": "；".join(keywords) or "这一阶段尚无具体观察。"})
     return {"nodes": sorted(nodes, key=lambda node: node["archived_at"])}
-
-
-def _extract_frontmatter(content: str) -> dict:
-    """提取 markdown 文件 frontmatter。"""
-    if not content.startswith("---\n"):
-        return {}
-    parts = content.split("---\n", 2)
-    if len(parts) < 3:
-        return {}
-    try:
-        return yaml.safe_load(parts[1]) or {}
-    except Exception:
-        return {}
 
 
 if __name__ == "__main__":
