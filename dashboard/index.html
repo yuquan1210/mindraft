@@ -16,6 +16,7 @@
                 <a href="#main-content">概览</a>
                 <a href="#domain-summaries" id="domains-link" hidden>五域观察</a>
                 <a href="#memory-archive">记忆档案</a>
+                <a href="#note-browser">分类笔记</a>
             </nav>
             <time id="journal-date" class="journal-date" hidden></time>
         </div>
@@ -84,6 +85,16 @@
                 </section>
             </div>
         </div>
+        <section id="note-browser" class="note-browser" aria-labelledby="note-browser-heading">
+            <h2 id="note-browser-heading">分类笔记</h2>
+            <div id="note-filters" class="note-filters" hidden>
+                <label>领域 <select id="note-domain"></select></label>
+                <label>子类 <select id="note-subcategory"></select></label>
+            </div>
+            <p id="note-browser-status" class="note-meta" role="status">正在加载分类笔记…</p>
+            <ol id="note-browser-list" class="note-browser-list"></ol>
+            <button id="note-browser-more" class="note-browser-more" type="button" hidden>显示更多笔记</button>
+        </section>
     </main>
     <script src="app.js"></script>
 </body>

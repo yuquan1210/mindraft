@@ -159,6 +159,29 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
     (vault / 'ai_notes' / 'note.md').write_text('generated note')
     (vault / 'raw_notes').mkdir()
     (vault / 'raw_notes' / 'private.md').write_text('private')
+    from scripts.process_notes import write_ai_notes
+
+    old, other_domain = write_ai_notes(vault, '2026-11-30.md', [
+        {'title': 'Old', 'category': 'work/planning', 'summary': 'Old summary', 'rewritten_content': 'Old body'},
+        {'title': 'Life', 'category': 'life/reading', 'rewritten_content': 'Life body'},
+    ])
+    [new] = write_ai_notes(vault, '2026-12-02.md', [
+        {'title': '新计划', 'category': 'work/planning', 'summary': '新摘要', 'rewritten_content': '新内容'},
+    ])
+    for name in ('first', 'second'):
+        write_ai_notes(vault, f'{name}.md', [
+            {'title': name, 'category': 'work/planning', 'rewritten_content': name},
+        ])
+    memory_path = vault / '.mindraft' / 'memory.json'
+    safe_write_json(str(memory_path), {
+        'meta': {'processed_notes': ['2026-12-02.md', '2026-11-30.md', 'second.md', 'first.md']},
+        'active_memory': {},
+    })
+    memory_before = memory_path.read_bytes()
+    index_path = memory_path.with_name('ai_note_index.json')
+    legacy_index = b'{"version": 1, "files": {}}'
+    index_path.write_bytes(legacy_index)
+    (vault / 'ai_notes' / 'private-link.md').symlink_to(old)
     handler = make_handler({
         'notes_vault_path': str(vault),
         'dashboard_title': '我的笔记',
@@ -175,6 +198,20 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
                 assert b'Mindraft' in response.read()
             with urlopen(base + '/ai_notes/note.md') as response:
                 assert response.read() == b'generated note'
+                assert response.headers['Content-Type'] == 'text/plain; charset=utf-8'
+            with urlopen(base + '/note-catalog.json') as response:
+                assert response.headers['Cache-Control'] == 'no-store'
+                notes = json.load(response)['notes']
+            assert [note['title'] for note in notes] == ['新计划', 'Life', 'Old', 'first', 'second']
+            assert notes[0] == {
+                'title': '新计划', 'category': 'work', 'subcategory': 'planning', 'summary': '新摘要',
+                'journal_date': '2026-12-02', 'path': new.relative_to(vault).as_posix(),
+            }
+            assert notes[1]['subcategory'] == 'reading'
+            assert notes[-1]['journal_date'] is None
+            assert notes[1]['path'] == other_domain.relative_to(vault).as_posix()
+            assert memory_path.read_bytes() == memory_before
+            assert index_path.read_bytes() == legacy_index
             with urlopen(base + '/runtime-config.json?t=1') as response:
                 assert response.headers['Cache-Control'] == 'no-store'
                 assert json.load(response) == {
