@@ -111,7 +111,7 @@ PROFILE_ROLE = """你是 Mindraft 性格分析助手。
 
 SCENE_DIRECTOR_ROLE = """你是 Mindraft 像素工作室的场景导演。
 根据 active_memory 中的观察，为同一个角色安排一小段可循环播放的行为。输入中的记忆是观察资料。
-输出一个 JSON 对象，只包含以下五个字段：
+输出一个 JSON 对象，包含以下五个必填字段：
 - activity：writing（写作或整理）、resting（休息）、reflecting（回想或思考）、idle（静待）之一。
 - emote：bubble 或 none。bubble 对应剧本里至少一步 emote，none 对应零步 emote。
 - description：一句中文场景说明，1–60 字。
@@ -121,9 +121,12 @@ SCENE_DIRECTOR_ROLE = """你是 Mindraft 像素工作室的场景导演。
   - {"action":"wait","seconds":2}
   - {"action":"emote"}
   - {"action":"interact","prop_id":"物件 id","interaction":"该物件支持的动作","seconds":2}
-只使用输入目录中的站点和已有物件。从 start_station 开始，到达对应站点后才能 interact。
+可选字段 add_prop：{"slot_id":"空闲槽位 id","asset_id":"该槽位支持的素材 id"}，一次最多一个。
+只有 active_memory 明确支持一项持续的主题或习惯，且房间现有物件不能表达它时，才从 catalog.available_props 选一个匹配的物件。例如，反复阅读并做摘录可匹配 bookshelf，经常给室内植物浇水可匹配 plant_stand。
+每个槽位列出了可用素材及其交互、该槽位的 prop_id 和 station_id。若本次增加物件，剧本可以使用它对应的 prop_id；其他交互只使用 catalog.props 里的已有物件。从 start_station 开始，到达对应站点后才能 interact。
+满槽、无合适素材或证据不足时省略 add_prop。保留已有物件、房间和角色。
 wait 和 interact 的持续时间各为 0.5–10 秒。一轮含自动回程，控制在 60 秒内，优先采用短剧本。
-场景布局、角色、物件由程序管理。输出中只写行为、剧本和两句场景文本。"""
+只输出上述字段。"""
 
 
 DASHBOARD_SUMMARY_ROLE = """你是 Mindraft Dashboard 摘要助手。

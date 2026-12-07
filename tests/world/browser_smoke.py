@@ -233,19 +233,23 @@ def check_dashboard_fallbacks(browser, base_url, output):
 def check_generated_scene(browser, base_url, output):
     page = browser.new_page(viewport={"width": 1200, "height": 960})
     route_sample_data(page, base_url)
-    sample = Path(__file__).resolve().parents[2] / "dashboard" / "fixtures" / "studio-scene.json"
+    sample_path = Path(__file__).resolve().parents[2] / "dashboard" / "fixtures" / "studio-scene.json"
+    sample = json.loads(sample_path.read_text(encoding="utf-8"))
     generated = {
-        **json.loads(sample.read_text(encoding="utf-8")),
-        "description": "在书桌旁整理上午的笔记。",
-        "bubble": "先把今天遇到的几个卡点逐条写下来，想一想各自卡在哪里，再留一小段时间给明天的自己。",
+        **sample,
+        "props": [*sample["props"], {"id": "prop-east_wall", "slot_id": "east_wall", "asset_id": "bookshelf"}],
+        "description": "从新书架选一本书，读几页再回到书桌。",
+        "bubble": "先把书里想记住的几段读完，想一想各自讲了什么，再留一小段时间把摘录整理进笔记。",
         "script": [
-            {"action": "walk_to", "station_id": "at_desk"},
-            {"action": "interact", "prop_id": "prop-desk", "interaction": "write", "seconds": 2},
+            {"action": "walk_to", "station_id": "at_east_wall"},
+            {"action": "interact", "prop_id": "prop-east_wall", "interaction": "read", "seconds": 2},
             {"action": "emote"},
         ],
     }
     page.route("**/data/scene.json", lambda route: route.fulfill(json=generated))
-    page.goto(base_url)
+    with page.expect_response("**/assets/bookshelf.png") as sprite_response:
+        page.goto(base_url)
+    assert sprite_response.value.ok
     expect(page.locator("#world-source")).to_have_text("记忆驱动")
     expect(page.locator("#world-room canvas")).to_have_attribute("aria-label", generated["description"])
     expect(page.locator("#world-room .world-bubble")).to_have_text(generated["bubble"])
@@ -261,6 +265,12 @@ def check_generated_scene(browser, base_url, output):
         assert stage["y"] <= bounds["y"] <= bounds["y"] + bounds["height"] <= stage["y"] + stage["height"]
         if width == 1200:
             page.screenshot(path=output / "dashboard-memory-scene.png")
+
+    page.route("**/assets/bookshelf.png", lambda route: route.abort())
+    page.reload()
+    expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
+    expect(page.locator("#world-room canvas")).to_be_visible()
+    page.unroute("**/assets/bookshelf.png")
 
     page.route("**/data/scene.json", lambda route: route.fulfill(json={**generated, "manifest_version": "9.0.0"}))
     page.reload()
@@ -287,8 +297,14 @@ def check_lifecycle(browser, base_url):
         const checks = async () => {
             await renderer.mount(room, scene, manifest);
             const originalCanvas = room.querySelector('canvas');
+            const props = [...scene.props,
+                {id: 'prop-east_wall', slot_id: 'east_wall', asset_id: 'bookshelf'},
+                {id: 'prop-west_corner', slot_id: 'west_corner', asset_id: 'plant_stand'},
+            ];
             for (let i = 0; i < 20; i++) {
-                await renderer.update({...scene, description: 'Update ' + i});
+                await renderer.update({
+                    ...scene, props: props.slice(0, scene.props.length + i + 1), description: 'Update ' + i,
+                });
                 if (room.querySelector('canvas') !== originalCanvas
                     || originalCanvas.getAttribute('aria-label') !== 'Update ' + i
                     || room.children.length !== 2) throw new Error('Incorrect update ' + i);

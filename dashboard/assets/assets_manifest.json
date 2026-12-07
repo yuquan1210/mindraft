@@ -37,6 +37,20 @@
       "height": 24,
       "slot_type": "surface",
       "interactions": ["sip"]
+    },
+    "bookshelf": {
+      "src": "bookshelf.png",
+      "width": 32,
+      "height": 32,
+      "slot_type": "surface",
+      "interactions": ["read"]
+    },
+    "plant_stand": {
+      "src": "plant-stand.png",
+      "width": 24,
+      "height": 30,
+      "slot_type": "surface",
+      "interactions": ["tend"]
     }
   }
 }

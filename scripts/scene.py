@@ -19,7 +19,7 @@ from scripts.utils import PROJECT_ROOT, get_scene_state_path, pixel_world_enable
 logger = logging.getLogger("mindraft")
 
 DASHBOARD_DIR = PROJECT_ROOT / "dashboard"
-DIRECTOR_RULES_VERSION = 1
+DIRECTOR_RULES_VERSION = 2
 SCENE_STATE_VERSION = 1
 SCENE_BEHAVIOR_FIELDS = ("description", "bubble", "script")
 
@@ -46,6 +46,10 @@ def _distances(start, open_tiles):
                 distances[tile] = distances[x, y] + 1
                 queue.append(tile)
     return distances
+
+
+def _fits_slot(asset, slot, tile_size):
+    return asset["slot_type"] == slot["type"] and asset["width"] <= slot["width"] * tile_size
 
 
 def _scene_catalog(scene, manifest, assets_dir):
@@ -84,23 +88,52 @@ def _scene_catalog(scene, manifest, assets_dir):
     for prop in scene["props"]:
         prop_id, slot_id = prop["id"], prop["slot_id"]
         slot, asset = room["slots"][slot_id], manifest["props"][prop["asset_id"]]
-        if (prop_id in props or slot_id in occupied or asset["slot_type"] != slot["type"]
-                or asset["width"] > slot["width"] * manifest["tile_size"]):
+        if prop_id in props or slot_id in occupied or not _fits_slot(asset, slot, manifest["tile_size"]):
             raise ValueError(f"场景物件与槽位不兼容：{prop_id}")
         occupied.add(slot_id)
         open_tiles.difference_update(footprints[slot_id])
         assets.append(asset)
-        props[prop_id] = {"station_id": slot["station_id"], "interactions": asset["interactions"]}
+        props[prop_id] = {"slot_id": slot_id, "asset_id": prop["asset_id"],
+                          "station_id": slot["station_id"], "interactions": asset["interactions"]}
     for asset in assets:
         if not (assets_dir / asset["src"]).is_file():
             raise ValueError(f"缺少场景素材：{asset['src']}")
 
     distances = {station: _distances(point, open_tiles) for station, point in stations.items()}
-    if not set(stations.values()) <= distances[start].keys():
+    station_tiles = set(stations.values())
+    if not station_tiles <= distances[start].keys():
         raise ValueError("场景存在从起点不可达的站点")
     walks = {source: {target: tiles[point] for target, point in stations.items()}
              for source, tiles in distances.items()}
-    return {"start_station": start, "station_ids": list(stations), "props": props}, walks
+
+    available_props = {}
+    for slot_id, slot in room["slots"].items():
+        prop_id = f"prop-{slot_id}"
+        if slot_id in occupied or len(prop_id) > 60 or prop_id in props:
+            continue
+        choices = {
+            asset_id: asset["interactions"] for asset_id, asset in manifest["props"].items()
+            if _fits_slot(asset, slot, manifest["tile_size"]) and (assets_dir / asset["src"]).is_file()
+        }
+        if choices and station_tiles <= _distances(
+            stations[start], open_tiles - footprints[slot_id]
+        ).keys():
+            available_props[slot_id] = {
+                "prop_id": prop_id, "station_id": slot["station_id"], "assets": choices,
+            }
+    return {
+        "start_station": start, "station_ids": list(stations), "props": props,
+        "available_props": available_props,
+    }, walks
+
+
+def _with_added_prop(scene, addition):
+    slot_id = addition["slot_id"]
+    prop_id = f"prop-{slot_id}"
+    if (slot_id not in scene["room"]["slots"] or len(prop_id) > 60
+            or any(prop["slot_id"] == slot_id or prop["id"] == prop_id for prop in scene["props"])):
+        raise ValueError(f"无法在槽位新增场景物件：{slot_id}")
+    return {**scene, "props": [*scene["props"], {"id": prop_id, **addition}]}
 
 
 def _validate_script(script, catalog, walks):
@@ -150,7 +183,7 @@ def _behavior(state):
     }
 
 
-def _load_state(path, fixture, scene_schema, director_schema, catalog, walks):
+def _load_state(path, fixture, scene_schema, director_schema):
     try:
         state = _read_json(path)
     except FileNotFoundError:
@@ -183,18 +216,22 @@ def _load_state(path, fixture, scene_schema, director_schema, catalog, walks):
     scene = state["scene"]
     if scene["manifest_version"] != fixture["manifest_version"]:
         raise ValueError("场景状态的素材版本不兼容，请恢复兼容素材或显式迁移")
-    if any(scene[field] != fixture[field] for field in fixture if field not in SCENE_BEHAVIOR_FIELDS):
-        raise ValueError("场景状态与基础房间、角色或物件不符")
-    behavior = _behavior(state)
-    _validate_behavior(behavior, catalog, walks)
+    if any(scene[field] != fixture[field] for field in ("schema_version", "room", "character")):
+        raise ValueError("场景状态与基础房间或角色不符")
     log = state["evolution_log"]
+    recorded_scene = fixture
     recorded = {}
     for index, entry in enumerate(log, start=1):
         datetime.fromisoformat(entry["generated_at"])
         if entry["revision"] != index:
             raise ValueError("场景演化记录的修订号不连续")
-        recorded.update(entry["changes"])
-    if len(log) != state["revision"] or log[-1]["generated_at"] != state["generated_at"] or recorded != behavior:
+        changes = entry["changes"]
+        if "add_prop" in changes:
+            recorded_scene = _with_added_prop(recorded_scene, changes["add_prop"])
+        recorded.update((field, value) for field, value in changes.items() if field != "add_prop")
+    behavior = _behavior(state)
+    if (len(log) != state["revision"] or log[-1]["generated_at"] != state["generated_at"]
+            or recorded != behavior or recorded_scene["props"] != scene["props"]):
         raise ValueError("场景状态与演化记录不一致")
     return state
 
@@ -236,8 +273,11 @@ def generate_scene(config, memory, *, dry_run=False):
         return
 
     try:
-        state = _load_state(state_path, fixture, scene_schema, director_schema, catalog, walks)
-    except (OSError, ValueError, SchemaError, ValidationError) as exc:
+        state = _load_state(state_path, fixture, scene_schema, director_schema)
+        if state:
+            catalog, walks = _scene_catalog(state["scene"], manifest, assets_dir)
+            _validate_behavior(_behavior(state), catalog, walks)
+    except (OSError, ValueError, KeyError, TypeError, SchemaError, ValidationError) as exc:
         logger.error("无法读取场景状态 %s，已保留原文件：%s", state_path, exc)
         return
 
@@ -255,25 +295,41 @@ def generate_scene(config, memory, *, dry_run=False):
             return
 
         current = _behavior(state) if state else None
+        current_scene = state["scene"] if state else fixture
         context = {"active_memory": active, "catalog": catalog, "current_behavior": current}
-        behavior = call_with_retry(
+
+        def validate_result(result):
+            if "add_prop" not in result:
+                _validate_behavior(result, catalog, walks)
+                return
+            addition = result["add_prop"]
+            slot = catalog["available_props"].get(addition["slot_id"])
+            if not slot or addition["asset_id"] not in slot["assets"]:
+                raise ValueError("新增物件必须使用空闲槽位中的可用素材")
+            next_scene = _with_added_prop(current_scene, addition)
+            next_catalog, next_walks = _scene_catalog(next_scene, manifest, assets_dir)
+            _validate_behavior(result, next_catalog, next_walks)
+
+        result = call_with_retry(
             get_llm(config), system, json.dumps(context, ensure_ascii=False), director_schema,
-            validate_result=lambda result: _validate_behavior(result, catalog, walks),
+            validate_result=validate_result,
         )
         if dry_run:
-            logger.info("[DRY-RUN] 场景导演通过校验：%s，%d 步", behavior["activity"], len(behavior["script"]))
+            logger.info("[DRY-RUN] 场景导演通过校验：%s，%d 步，新增物件 %d 件",
+                        result["activity"], len(result["script"]), int("add_prop" in result))
             return
 
-        changes = {field: value for field, value in behavior.items() if (current or {}).get(field) != value}
+        changes = {field: value for field, value in result.items() if (current or {}).get(field) != value}
         if changes:
             revision = state["revision"] + 1 if state else 1
             generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             log = state["evolution_log"] if state else []
-            scene = {**(state["scene"] if state else fixture),
-                     **{field: behavior[field] for field in SCENE_BEHAVIOR_FIELDS}}
+            scene = {**current_scene, **{field: result[field] for field in SCENE_BEHAVIOR_FIELDS}}
+            if "add_prop" in changes:
+                scene = _with_added_prop(scene, changes["add_prop"])
             candidate = {
                 "schema_version": SCENE_STATE_VERSION, "revision": revision, "input_hash": input_hash,
-                "generated_at": generated_at, "activity": behavior["activity"], "emote": behavior["emote"],
+                "generated_at": generated_at, "activity": result["activity"], "emote": result["emote"],
                 "scene": scene, "evolution_log": [*log, {
                     "revision": revision, "input_hash": input_hash, "generated_at": generated_at, "changes": changes,
                 }],
