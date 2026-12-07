@@ -16,7 +16,7 @@ Mindraft 是本地运行的个人笔记分析引擎。用户用 Obsidian 在 `no
 
 ## 当前状态
 
-- **Phase 1（笔记处理核心）✅ 完成；Phase 2（Dashboard MVP）✅ 完成**。Phase 3（记忆压缩、跨周快照、性格侧写、时间轴）✅ 完成；用户于 2026-09-12 确认 API 配置和人工测试通过。Phase 4A.1 独立离线预览已合并，4A.2 Dashboard 离线示例已实现，4B/4C 待实施。当前验收状态见 `doc/mindraft-log.md`。
+- **Phase 1（笔记处理核心）✅ 完成；Phase 2（Dashboard MVP）✅ 完成**。Phase 3（记忆压缩、跨周快照、性格侧写、时间轴）✅ 完成；用户于 2026-09-12 确认 API 配置和人工测试通过。Phase 4A.1 独立离线预览与 4A.2 Dashboard 离线示例已合并，4B 记忆驱动行为已实现并通过技术验证，4C 待实施。当前验收状态见 `doc/mindraft-log.md`。
 - 笔记重写已改为**按类别拆分**（ADR-017）：一篇原笔记由 LLM 一次调用拆分为 1~5 篇小笔记，分别写入 `ai_notes/{domain}/{subcategory}/`；domain 固定五域，subcategory 有 `config.yml → subcategory_vocabulary` 推荐词表（软约束）；`memory_updates`/`questions` 仍属整篇原笔记。
 - Phase 1 延后项：短笔记批量合并（`note_filter.py` 中 `group_notes_for_processing` 目前是逐篇占位）、笔记关联、URL 抓取。
 - 形象规划（ADR-019）：像素世界替代原 Phase 4 Text Card，并吸收原 Phase 6–7，分为 **4A 离线渲染 → 4B 记忆驱动行为 → 4C 有限增量进化**。MVP 仅单角色/单房间；Work Me / Home Me、多房间和互动移至未来目标。直接使用 active_memory + manifest + scene_state，不实现 avatar_data 中间层或 TextCardRenderer。已有性格侧写保留。Phase 5 笔记关联/链接增强在 MVP 后独立排期。
@@ -77,3 +77,11 @@ python -m pytest tests/           # 测试（test_llm_real.py 有配置 key 时�
 - 实现新功能前：读本文件 → 按阶段精读 `doc/Mindraft.md` §9 对应 Phase 的目标与验收标准 → 需要决策依据时查 `doc/mindraft-log.md` 的 ADR。
 - 数据结构与代码细节以 `scripts/` 实际代码为准（`memory_state.py` 定义记忆字段，`schemas.py` 定义校验契约，`process_notes.py` 定义处理流程），不要凭文档中的示例代码实现。
 - 验证改动：`python run.py --dry-run` + `python -m pytest tests/`。
+
+## 阶段分支与 PR
+
+- 每个 Phase 或独立验收的子阶段使用自己的分支和 PR。实现前说明计划使用的分支、基线和依赖，经确认后切到对应分支再改代码。同阶段跨会话继续使用原分支。
+- 默认以目标分支 `main` 为基线。若阶段依赖尚未合并的 PR，则以依赖分支为基线，并在阶段 PR 中说明依赖关系。
+- 每个 PR 都必须使用 `~/Developer/notes-vault` 中的真实数据验证受影响的流程。需要写入业务产物时，使用真实 vault 的隔离副本，并始终保持 `raw_notes/` 只读。在 PR 正文记录真实数据验证的命令、覆盖场景与结果，并附上该次验证的脱敏截图。
+- 阶段实现通过验证后，按 Git 硬约束取得本次提交、推送和创建 PR 的授权。PR 写明实现范围、验证命令与结果、已知限制，并提供足以审查关键成果的截图。交付时返回 PR 链接。
+- UI 阶段用能复现的浏览器截图展示关键路径、相关视口和重要状态，有降级行为时一并展示。后端阶段可用终端或可观察输出截图展示结果。发布前遮盖截图中的私人笔记内容、标题、记忆与其他敏感信息。文字脱敏时逐字替换，每个可见字符使用一个遮盖符号，保留原有空白、换行和占位。将脱敏截图保存到 `doc/screenshots/<阶段>/` 并嵌入 PR 正文，逐张标注展示内容。

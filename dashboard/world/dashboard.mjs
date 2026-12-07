@@ -1,4 +1,17 @@
-import {mountSample, showSampleFallback} from './sample.mjs';
+import {mountSample, mountScene, readJson, showSampleFallback} from './sample.mjs';
+
+async function mountDashboardScene(room, fixture) {
+    const manifest = await readJson('assets/assets_manifest.json');
+    try {
+        const scene = await readJson('data/scene.json', {optional: true});
+        if (scene !== null) {
+            return {...await mountScene(room, scene, manifest), generated: true};
+        }
+    } catch (error) {
+        console.warn('Mindraft generated scene is unavailable', error);
+    }
+    return mountSample(room, fixture, manifest);
+}
 
 export async function showWorld(fixture) {
     const section = document.getElementById('world-section');
@@ -12,8 +25,10 @@ export async function showWorld(fixture) {
     section.hidden = false;
 
     try {
-        const {renderer, description} = await mountSample(room, fixture);
+        const {renderer, description, generated} = await mountDashboardScene(room, fixture);
         document.getElementById('world-description').textContent = description;
+        document.getElementById('world-source').textContent = generated ? '记忆驱动' : '离线示例';
+        const sceneLabel = generated ? '记忆场景' : '示例场景';
         let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         function updatePlayback() {
@@ -23,7 +38,7 @@ export async function showWorld(fixture) {
                 renderer.resume();
             }
             button.textContent = paused ? '播放' : '暂停';
-            status.textContent = paused ? '示例场景已暂停' : '示例场景循环播放中';
+            status.textContent = `${sceneLabel}${paused ? '已暂停' : '循环播放中'}`;
         }
 
         button.addEventListener('click', () => {

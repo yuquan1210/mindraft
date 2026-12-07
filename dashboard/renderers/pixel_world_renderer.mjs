@@ -136,8 +136,16 @@ export class PixelWorldRenderer {
             }
             bubble.toggleAttribute('hidden', !emote);
             if (emote) {
-                bubble.style.left = `${100 * (x + character.frame_width / 2) / canvas.width}%`;
-                bubble.style.top = `${100 * y / canvas.height}%`;
+                const inset = 4;
+                const stageWidth = canvas.clientWidth;
+                const stageHeight = canvas.clientHeight;
+                const bubbleWidth = bubble.offsetWidth;
+                const bubbleHeight = bubble.offsetHeight;
+                const center = (x + character.frame_width / 2) / canvas.width * stageWidth;
+                const left = Math.max(inset, Math.min(center - bubbleWidth / 2, stageWidth - bubbleWidth - inset));
+                const top = Math.max(inset, y / canvas.height * stageHeight - bubbleHeight - inset);
+                bubble.style.left = `${left}px`;
+                bubble.style.top = `${top}px`;
             }
         });
     }

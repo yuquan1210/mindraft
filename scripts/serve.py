@@ -7,6 +7,8 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from scripts.utils import pixel_world_enabled
+
 logger = logging.getLogger("mindraft")
 
 
@@ -21,7 +23,7 @@ def make_handler(config, dashboard_dir):
     runtime_config = json.dumps({
         "dashboard_title": title.strip() if isinstance(title, str) and title.strip() else None,
         "pixel_world": {
-            "enabled": world.get("enabled", True) is True and supported,
+            "enabled": pixel_world_enabled(config),
             "renderer": "pixel_world" if supported else None,
             "fixture": "fixtures/studio-scene.json",
         },

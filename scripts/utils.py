@@ -25,6 +25,16 @@ def get_memory_path(config: dict) -> Path:
     return Path(config["notes_vault_path"]).expanduser() / VAULT_STATE_DIR / "memory.json"
 
 
+def get_scene_state_path(config: dict) -> Path:
+    return get_memory_path(config).with_name("scene_state.json")
+
+
+def pixel_world_enabled(config: dict) -> bool:
+    world = config.get("pixel_world", {})
+    return (isinstance(world, dict) and world.get("enabled", True) is True
+            and world.get("renderer", "pixel_world") == "pixel_world")
+
+
 def get_log_path(config: dict) -> Path:
     """process_log.jsonl 路径：相对于 mindraft 项目根目录（如 logs/process_log.jsonl）。"""
     return PROJECT_ROOT / config.get("logging", {}).get("file", "logs/process_log.jsonl")
@@ -158,6 +168,7 @@ def reset_analysis_state(config: dict) -> list[str]:
     """
     清空全部分析产物（--rebuild 用），返回已删除的路径列表：
     - {vault}/.mindraft/memory.json
+    - {vault}/.mindraft/scene_state.json
     - {mindraft}/logs/process_log.jsonl（按 config.logging.file 定位）
     - {vault}/ai_notes/ 整个目录
     - dashboard/data/*.json
@@ -170,6 +181,7 @@ def reset_analysis_state(config: dict) -> list[str]:
 
     for path in [
         get_memory_path(config),
+        get_scene_state_path(config),
         get_log_path(config),
         vault / "analysis" / "memory.json",  # 旧布局遗留，一并清除
     ]:

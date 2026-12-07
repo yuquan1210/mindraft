@@ -8,15 +8,17 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 当前已完成 Phase 1–3：笔记处理、Dashboard、两区记忆压缩和跨周快照。
 
-**Phase 4 像素世界 MVP** 依次实现离线单角色/单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C）。4A 已把离线示例接入 Dashboard。4B 和 4C 将利用记忆改变角色行为和场景。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
+**Phase 4 像素世界 MVP** 已接入离线单房间渲染（4A）和记忆驱动行为（4B），有限增量进化（4C）待实施。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
 
-## Dashboard 离线像素房间（4A）
+## Dashboard 像素房间
 
-安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`。「今日手记」先展示宽幅「窗边工作室」离线示例，紧接着是完整的每日一句。下方可查看五域观察、性格侧写、成长时间轴、最近笔记和活跃标签。界面随系统切换浅色与深色，窄屏上按阅读顺序纵向排列。
+安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`。「今日手记」先展示「窗边工作室」，紧接着是每日一句。下方可查看五域观察、性格侧写、成长时间轴、最近笔记和活跃标签。界面随系统切换浅色与深色，窄屏上按阅读顺序纵向排列。
 
-角色依次走到书桌和茶桌，显示气泡，然后回到起点。可用按钮暂停和恢复，切到其他标签页时也会暂停，回到 Dashboard 后继续播放。系统开启「减少动态效果」时，示例默认暂停。
+有可播放的分析场景时，工作室标为「记忆驱动」。场景尚未生成或无法播放时，Dashboard 会尝试播放「离线示例」。可用按钮暂停和恢复，切到其他标签页时也会暂停，回到 Dashboard 后继续播放。系统开启「减少动态效果」时，场景默认暂停。
 
-示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 后重启服务，即可隐藏 Dashboard 上的示例。也可以访问 [独立预览](http://127.0.0.1:8765/world-preview.html)。如果修改过 `dashboard_port`，请用相应端口。
+示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 可关闭场景生成，重启服务后也会隐藏 Dashboard 上的工作室。离线示例也可通过 [独立预览](http://127.0.0.1:8765/world-preview.html) 查看。如果修改过 `dashboard_port`，请用相应端口。
+
+默认运行和 `python run.py --analyze` 会利用近期记忆安排角色动作。成功状态保存在 vault 的 `.mindraft/scene_state.json`，Dashboard 读取 `dashboard/data/scene.json`。场景输入相同时复用原场景，此时 `--analyze` 可以从状态恢复缺失或损坏的导出，跳过导演调用。导演更新失败时保留上一次成功场景。状态损坏或素材版本不兼容时请查看 `logs/process_log.jsonl`，并使用备份状态或恢复兼容素材。
 
 渲染使用仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
 
@@ -25,16 +27,16 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 场景、素材清单及 v1 JSON Schema 位于 `dashboard/fixtures/`、`dashboard/assets/` 和 `dashboard/world/schema/`。素材来源和许可见 [素材说明](dashboard/assets/README.md)。
 
 ```bash
-python -m pytest -q tests/test_world_contract.py
+python -m pytest -q tests/test_world_contract.py tests/test_scene.py
 node --test tests/world/scene.test.mjs
 ```
 
-浏览器验证使用 Playwright。下列命令会启动本地服务并注入合成数据，在 800px 和 1200px 验证 Dashboard 和独立预览，检查暂停、恢复、缺失数据、静态降级及渲染器重复更新。可加 `--soak` 验证连续播放 10 分钟。有本机 Chrome 时可用 `--channel chrome` 跳过 Chromium 下载。
+浏览器验证使用 Playwright。下列命令会启动本地服务并注入合成数据，在 800px 和 1200px 验证 Dashboard 和独立预览，检查记忆场景、暂停恢复、离线降级及渲染器重复更新。可加 `--soak` 验证连续播放 10 分钟。有本机 Chrome 时可用 `--channel chrome` 跳过 Chromium 下载。
 
 ```bash
 python -m pip install playwright
 python -m playwright install chromium
-python -m tests.world.browser_smoke --output /tmp/mindraft-4a-screenshots
+python -m tests.world.browser_smoke --output /tmp/mindraft-world-screenshots
 ```
 
 ## 环境要求
@@ -173,7 +175,7 @@ python run.py
 
 ### 从头重建（会清空已有分析结果）
 
-`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。`raw_notes/` 不受影响。需要保留历史时，应先备份整个笔记目录；普通更新应使用 `--analyze`。
+`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、场景状态、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。需要保留历史时，应先备份整个笔记目录。普通更新应使用 `--analyze`。
 
 ```bash
 python run.py --rebuild
@@ -247,7 +249,7 @@ python -m pytest tests/test_memory.py::test_compression_failure_is_noop_and_retr
 | `{notes_vault}/raw_notes/` | 用户维护的原始笔记 |
 | `{notes_vault}/ai_notes/` | 自动生成的分类笔记 |
 | `{notes_vault}/.mindraft/memory.json` | 记忆、历史归档与处理状态；建议随 vault 备份 |
-| `dashboard/data/` | 自动生成的六份 Dashboard JSON 数据 |
+| `dashboard/data/` | 自动生成的六份分析 JSON，以及可用时的 `scene.json` |
 | `logs/process_log.jsonl` | 本次及历史运行日志 |
 | `.mindraft.lock` | 防止多个分析进程同时写入的文件锁 |
 
