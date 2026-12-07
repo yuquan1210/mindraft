@@ -936,3 +936,22 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 使用已配置的 DeepSeek 执行 `python run.py --dry-run` 和 `python run.py --analyze`，均通过校验。干跑未写入业务文件，分析生成 6 步场景、首个状态修订与演化条目，角色和房间保持原样。重复分析命中缓存，移走副本中的场景导出后可以逐字节恢复，两次均未调用 API。原 vault 和本地 Dashboard 数据的文件校验和无变化。
 - `python -m pytest tests/` 的 80 项测试及 `node --test tests/world/scene.test.mjs` 的 10 项检查通过。Chromium 验证真实记忆场景的显示、气泡在舞台内、暂停和恢复，以及场景版本不兼容和素材缺失时的降级。脱敏截图展示 [1200px 桌面播放](screenshots/phase-4b/real-vault-desktop.png)、[390px 移动端暂停](screenshots/phase-4b/real-vault-mobile-paused.png)、[离线示例回退](screenshots/phase-4b/real-vault-offline-fallback.png) 和 [静态房间回退](screenshots/phase-4b/real-vault-static-fallback.png)。
 - 为改用等长脱敏，从隔离副本重新运行 `python run.py --analyze`。首轮导演输出未通过 Schema 校验，再运行一次后得到合法的 7 步场景，用于重拍桌面与移动端截图。Chromium 验证说明和气泡均逐字遮盖，字符数、空白、换行及原有布局保留。
+
+### 2026-12-07 可重复使用的合成测试 vault
+
+- 真实 vault 验证保留。以其日期文件名、中英混合及以条目为主的写法为参考，在 `tests/fixtures/vaults/` 新增五组原创合成数据，覆盖空状态、日常混合输入、捕获边界、增量处理及已有归档的重度记忆。真实笔记内容未写入数据集。
+- 场景说明列出可检查的结果和隔离运行步骤。`AGENTS.md` 要求每个 PR 根据改动选择相关合成场景，并把场景、结果和截图写入 PR 正文。
+- 使用固定模型响应运行五组数据，检查筛选边界、分类拆分、标签晋升、场景缓存与导出修复、跨周及压缩归档。Chromium 验证空 Dashboard、日常数据场景和已有档案。`everyday-mixed` 使用已配置的 DeepSeek 完成 `--dry-run`，四篇均处理成功且场景通过校验，无业务文件写入。80 项 Python 测试和 10 项 Node 检查通过。
+
+### 2026-12-07 长期 vault 的规模验证
+
+- 新增 `python -m tests.fixtures.vaults.scale_check --notes N`。按需在临时目录生成已处理原笔记、每篇 1–5 个分类片段及多周归档。使用固定模型响应走 `--analyze`，验证十篇增量中一次持续失败、后续恢复、原归档保留、近期十条、场景导出恢复和缓存命中时的零模型调用。
+- 1,000 篇原笔记（3,000 片段、190 条既有归档）和 5,000 篇原笔记（15,000 片段、953 条既有归档）均通过。当前机器上，完整的无变化重跑分别为约 1.2 秒和 6.2 秒，均无外部 LLM 用时。Chromium 在大规模数据下显示近期十条与 954 条时间轴记录，近期笔记链接可打开。
+- 对 5,000 篇场景单独分析 Dashboard 生成过程，耗时主要集中在近期笔记生成。当前逻辑扫描并解析已有 AI 笔记后再截取十条。该规模检查覆盖长期使用后的增量负载，首次全量导入和真实 API 总耗时仍需分别验证。
+
+### 2026-12-07 Dashboard 近期笔记索引
+
+- 在 vault 的 `.mindraft/ai_note_index.json` 缓存 AI 笔记的 frontmatter。首次分析建立索引，后续只读取新增或发生变化的笔记，删除的文件自动移出索引。近期列表仍按原笔记处理顺序和拆分序号取十条。索引以原子写入保存，缺失、损坏或写入失败时仍可从 AI 笔记生成近期列表。`--dry-run` 不写索引，`--rebuild` 一并清理索引。
+- 相同规模检查下，1,000 篇原笔记的无变化重跑从 1.18 秒降至 0.09 秒，5,000 篇原笔记（15,000 篇 AI 笔记）从 6.22 秒降至 0.38 秒。5,000 篇场景首次建立索引为 3.43 秒。用固定模型响应验证增量、失败恢复及缓存命中，时间包含本地流程、不含模型网络延迟。
+- 在真实 vault 的隔离副本运行 `--dry-run` 和两次 `--analyze`。首次分析读取 73 篇 AI 笔记，重跑时读取零篇并恢复缺失的近期笔记导出，十条结果与优化前完全一致。原 vault 和本地 Dashboard 文件内容未变。82 项 Python 测试和 10 项 Node 检查通过。
+- PR 复测确认 Chromium 中十条近期笔记的链接均可打开，见[真实 vault 脱敏截图](screenshots/dashboard-recent-notes/real-vault-recent-notes.png)。在同一机器用相同数据直接对比 `main` 与索引分支，无变化重跑在 1,000 篇时为 1.22 秒和 0.09 秒，在 5,000 篇时为 6.38 秒和 0.37 秒，见[规模测试截图](screenshots/dashboard-recent-notes/scale-check.png)。
