@@ -41,6 +41,12 @@ python -m playwright install chromium
 python -m tests.world.browser_smoke --output /tmp/mindraft-world-screenshots
 ```
 
+## Dashboard 分类笔记
+
+从顶部导航进入「分类笔记」，选择领域和子类，按笔记日期从新到旧浏览。点击标题可展开 Markdown 正文，也可以在新标签页打开完整的生成笔记。没有可靠日期的笔记排在有日期的笔记之后，按既有处理顺序显示。
+
+`python run.py --dashboard` 可以直接浏览已有 AI 笔记。分类视图会用已有的元数据索引，索引缺失或是旧版本时会临时读取生成文件的 frontmatter。浏览无需模型调用，也无需写入 vault。
+
 ## 环境要求
 
 - Python 3.10 或以上（代码使用 `match` 和 `X | Y` 类型语法）。

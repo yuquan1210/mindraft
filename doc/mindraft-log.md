@@ -976,3 +976,12 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 对真实副本复跑分析，移走导出后再次运行。两次模型调用均为零，从权威状态重导出的文件逐字节一致。原 vault 的原笔记、AI 笔记及状态文件和本地 Dashboard 数据校验和均保持一致。
 - `python -m pytest tests/` 通过 94 项，包含 92 项离线回归和 2 项真实 API 检查。另通过 10 项 Node 场景检查。用固定模型响应运行 `incremental`，覆盖两篇初始笔记、两篇增量笔记、一次物件新增及零调用重导出。`python -m tests.fixtures.vaults.scale_check --notes 1000` 验证批量增量、失败恢复和无变化时的零模型调用。
 - Chrome 场景 smoke 验证 800px/1200px、两件新增物件及 20 次连续更新。真实副本的逐字脱敏截图展示 [4B 初始房间](screenshots/phase-4c/before-bookshelf-desktop.png)、[新增书架后的桌面场景](screenshots/phase-4c/bookshelf-added-desktop.png)、[仅更新行为的移动端茶歇](screenshots/phase-4c/behavior-update-mobile.png) 和 [新素材加载失败时的离线示例](screenshots/phase-4c/missing-sprite-fallback.png)。
+
+
+### 2026-12-07 Dashboard 分类笔记浏览
+
+- 「分类笔记」支持领域、子类过滤，优先按原笔记文件名中的有效日期倒序排列。无日期时保留处理顺序。展示标题、摘要和按需读取的 Markdown 正文，可打开完整生成笔记。列表分批显示，覆盖无笔记、无匹配和正文无法读取的状态。
+- 分类与近期笔记复用元数据索引。索引版本增加子类和摘要，正常分析时按文件签名更新。只读的 `/note-catalog.json` 在索引不可用时读取现有 frontmatter。原笔记、记忆、生成 Markdown 和索引均无浏览写入。
+- 使用 21 篇原笔记对应的 74 篇生成笔记，在隔离副本上通过 `scripts.serve.make_handler` 启动本地服务并用 Chrome 验证。常用子类跨日期返回 2 篇，核对同一跨域来源的 3 个片段、正文完整性和完整笔记链接。原 vault 与隔离副本的文件校验和保持一致。见[桌面真实数据逐字脱敏截图](screenshots/dashboard-category-browser/real-vault-category-desktop.png)。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 92 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-category-browser-smoke` 覆盖移动端过滤、键盘展开、缺失正文、空列表与原有 Dashboard 回归。见[窄屏深色合成样本](screenshots/dashboard-category-browser/synthetic-mobile.png)和[正文缺失降级](screenshots/dashboard-category-browser/missing-note.png)。
+- `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000` 和 `--notes 5000` 验证增量、重试、恢复和无变化时的零模型调用。用相同 fixtures 读取分类目录，1,000 篇原笔记对应 3,000 个片段，冷读 0.66 秒，命中索引 0.06 秒；5,000 篇对应 15,000 个片段，冷读 3.32 秒，命中索引 0.37 秒。命中时无需重新读取 Markdown。上述耗时为本机测试。

@@ -76,6 +76,13 @@
         return title.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
     }
 
+    import('./note-browser.mjs')
+        .then(({showNoteBrowser}) => showNoteBrowser({domains, domainLabels, formatNoteTitle, fetchJson}))
+        .catch(error => {
+            document.getElementById('note-browser-status').textContent = '分类笔记暂时无法加载。';
+            console.warn('Mindraft note browser is unavailable', error);
+        });
+
     let runtimeTitle;
     fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)})
         .then(runtime => {

@@ -145,6 +145,71 @@ def check_dashboard(page, base_url, output, width):
     page.screenshot(path=output / f"dashboard-world-{width}.png")
 
 
+def check_note_browser(browser, base_url, output):
+    entries = [
+        {"title": "quiet-reading", "category": "life", "subcategory": "reading", "summary": "周末读完一章。",
+         "journal_date": "2026-12-02", "path": "ai_notes/life/reading/晨读 café.md"},
+        {"title": "working-notes", "category": "work", "subcategory": "planning", "summary": "整理交付步骤。",
+         "journal_date": "2026-12-02", "path": "ai_notes/work/planning/working-notes.md"},
+        {"title": "weeknight-reading", "category": "life", "subcategory": "reading", "summary": "开始读一本新书。",
+         "journal_date": "2026-11-30", "path": "ai_notes/life/reading/weeknight-reading.md"},
+        {"title": "window-herbs", "category": "life", "subcategory": "gardening", "summary": "给香草换盆。",
+         "journal_date": None, "path": "ai_notes/life/gardening/window-herbs.md"},
+    ]
+    entries.extend(
+        {**entries[3], "title": f"plant-observation-{index}",
+         "path": f"ai_notes/life/gardening/plant-observation-{index}.md"}
+        for index in range(10)
+    )
+    page = browser.new_page(viewport={"width": 390, "height": 860}, color_scheme="dark")
+    route_sample_data(page, base_url)
+    page.route("**/note-catalog.json?*", lambda route: route.fulfill(json={"notes": entries}))
+
+    def note_body(route):
+        if "caf%C3%A9" in route.request.url:
+            route.fulfill(body="---\ntitle: hidden frontmatter\n---\n\n周末在窗边读了半小时。\n下次从第二章接着读。")
+        elif route.request.url.endswith("/working-notes.md"):
+            route.fulfill(body="<script>raw text</script>")
+        else:
+            route.fulfill(status=404)
+
+    page.route("**/ai_notes/**", note_body)
+    page.goto(base_url)
+    page.get_by_role("link", name="分类笔记").click()
+    listing = page.locator("#note-browser-list")
+    expect(listing.locator("li")).to_have_count(12)
+    page.get_by_role("button", name="显示更多笔记").click()
+    expect(listing.locator("li")).to_have_count(14)
+
+    page.get_by_label("领域").select_option("life")
+    page.get_by_label("子类").select_option("reading")
+    expect(listing.locator("strong")).to_have_text(["Quiet Reading", "Weeknight Reading"])
+    expect(listing.locator("time")).to_have_text(["2026-12-02", "2026-11-30"])
+    listing.locator("summary").first.focus()
+    page.keyboard.press("Enter")
+    expect(listing.locator(".note-browser-body").first).to_have_text(
+        "周末在窗边读了半小时。 下次从第二章接着读。"
+    )
+    expect(listing.get_by_role("link", name="打开生成笔记")).to_have_attribute(
+        "href", "/ai_notes/life/reading/%E6%99%A8%E8%AF%BB%20caf%C3%A9.md"
+    )
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.locator("#note-browser").screenshot(path=output / "category-browser-synthetic-mobile.png")
+
+    listing.locator("summary").nth(1).click()
+    expect(listing.locator(".note-browser-body").nth(1)).to_contain_text("无法读取正文")
+    listing.locator("summary").first.click()
+    page.locator("#note-browser").screenshot(path=output / "category-browser-missing-note.png")
+    page.get_by_label("领域").select_option("work")
+    expect(listing.locator("strong")).to_have_text(["Working Notes"])
+    listing.locator("summary").click()
+    expect(listing.locator(".note-browser-body")).to_have_text("<script>raw text</script>")
+    expect(listing.locator("script")).to_have_count(0)
+    page.get_by_label("领域").select_option("growth")
+    expect(page.locator("#note-browser-status")).to_have_text("此分类下没有生成笔记。")
+    page.close()
+
+
 def check_dashboard_fallbacks(browser, base_url, output):
     page = browser.new_page(viewport={"width": 800, "height": 960})
     route_sample_data(page, base_url)
@@ -155,6 +220,7 @@ def check_dashboard_fallbacks(browser, base_url, output):
     page.route("**/data/**", no_analysis)
     page.goto(base_url)
     expect(page.locator("#empty-state")).to_be_visible()
+    expect(page.locator("#note-browser-status")).to_have_text("还没有可浏览的生成笔记。")
     expect(page.locator("#world-room canvas")).to_be_visible()
     expect(page.get_by_role("link", name="五域观察")).to_be_hidden()
     page.screenshot(path=output / "dashboard-world-no-analysis.png", full_page=True)
@@ -372,6 +438,7 @@ def check_preview(base_url, output, channel=None, soak=False):
             expect(page.locator("#status")).to_contain_text("已保留静态预览")
             expect(page.locator("#room img")).to_be_visible()
             page.close()
+        check_note_browser(browser, base_url, output)
         check_dashboard_fallbacks(browser, base_url, output)
         check_generated_scene(browser, base_url, output)
         check_lifecycle(browser, base_url)
