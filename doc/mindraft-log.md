@@ -929,3 +929,10 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 80 项 Python 回归、10 项 Node 场景检查及 Chrome 的 800px/1200px 回归通过。浏览器回归覆盖记忆场景、版本不兼容时回退、暂停恢复、素材降级和重复挂载。
 - 浏览器审查发现较长的生成气泡可能越出靠边的房间位置。渲染时将气泡限制在舞台内，并在 1200px 和 390px 下检查长气泡完整显示。
 - 阶段使用独立分支 `codex/phase-4b-memory-scene`，以 Field Journal 分支为 PR 基线。合成测试 vault 的审查截图展示 [桌面记忆场景](screenshots/phase-4b/memory-scene-desktop.png)、[移动端暂停](screenshots/phase-4b/memory-scene-mobile-paused.png) 和 [离线示例回退](screenshots/phase-4b/offline-fallback.png)。根目录 `AGENTS.md` 记录每阶段分支、PR 和截图交付要求。
+
+### 2026-12-07 Phase 4B 真实 vault 验证
+
+- 使用 `~/Developer/notes-vault` 的隔离副本验证 PR #7（`442b035`）。副本含 21 篇已处理的原始 Markdown、73 篇 AI 笔记及现有记忆。本次覆盖从真实记忆生成场景的流程，测试时没有待处理的新笔记。
+- 使用已配置的 DeepSeek 执行 `python run.py --dry-run` 和 `python run.py --analyze`，均通过校验。干跑未写入业务文件，分析生成 6 步场景、首个状态修订与演化条目，角色和房间保持原样。重复分析命中缓存，移走副本中的场景导出后可以逐字节恢复，两次均未调用 API。原 vault 和本地 Dashboard 数据的文件校验和无变化。
+- `python -m pytest tests/` 的 80 项测试及 `node --test tests/world/scene.test.mjs` 的 10 项检查通过。Chromium 验证真实记忆场景的显示、气泡在舞台内、暂停和恢复，以及场景版本不兼容和素材缺失时的降级。脱敏截图展示 [1200px 桌面播放](screenshots/phase-4b/real-vault-desktop.png)、[390px 移动端暂停](screenshots/phase-4b/real-vault-mobile-paused.png)、[离线示例回退](screenshots/phase-4b/real-vault-offline-fallback.png) 和 [静态房间回退](screenshots/phase-4b/real-vault-static-fallback.png)。
+- 为改用等长脱敏，从隔离副本重新运行 `python run.py --analyze`。首轮导演输出未通过 Schema 校验，再运行一次后得到合法的 7 步场景，用于重拍桌面与移动端截图。Chromium 验证说明和气泡均逐字遮盖，字符数、空白、换行及原有布局保留。
