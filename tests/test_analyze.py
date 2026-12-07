@@ -166,6 +166,80 @@ def test_missing_profile_forces_generation(tmp_path):
     assert _run_with_fake_llm(config, data_dir).call_count == 1
 
 
+def test_recent_notes_index_reuses_unchanged_files_and_detects_changes(tmp_path):
+    from scripts import recent_notes
+    from scripts.process_notes import write_ai_notes
+    from scripts.utils import get_ai_note_index_path
+
+    vault = tmp_path / "vault"
+    data_dir = tmp_path / "data"
+    config = _make_vault(vault)
+    paths = write_ai_notes(vault, "note-a.md", [
+        {"title": "First fragment", "category": "work/daily", "rewritten_content": "First body"},
+        {"title": "Other fragment", "category": "life/daily", "rewritten_content": "Other body"},
+    ])
+    index_path = get_ai_note_index_path(config)
+    with patch.object(recent_notes, "_read_metadata", wraps=recent_notes._read_metadata) as read:
+        _run_with_fake_llm(config, data_dir)
+        assert read.call_count == 2
+        index_before = index_path.read_bytes()
+        initial = (data_dir / "recent_notes.json").read_bytes()
+        read.reset_mock()
+
+        assert _run_with_fake_llm(config, data_dir).call_count == 0
+        read.assert_not_called()
+        assert index_path.read_bytes() == index_before
+        assert (data_dir / "recent_notes.json").read_bytes() == initial
+
+        updated = paths[0].read_text(encoding="utf-8").replace("First fragment", "Edited fragment")
+        paths[0].write_text(updated, encoding="utf-8")
+        paths[1].unlink()
+        [added] = write_ai_notes(vault, "note-a.md", [
+            {"title": "New fragment", "category": "growth/reading", "rewritten_content": "New body"},
+        ])
+
+        assert _run_with_fake_llm(config, data_dir).call_count == 0
+        assert {call.args[0] for call in read.call_args_list} == {paths[0], added}
+        entries = json.loads((data_dir / "recent_notes.json").read_text(encoding="utf-8"))["notes"]
+        assert [entry["title"] for entry in entries] == ["Edited fragment", "New fragment"]
+        assert {entry["path"] for entry in entries} == {str(path.relative_to(vault)) for path in (paths[0], added)}
+
+    index_path.write_text("{broken", encoding="utf-8")
+    assert _run_with_fake_llm(config, data_dir).call_count == 0
+    assert json.loads(index_path.read_text(encoding="utf-8"))["version"] == recent_notes.INDEX_VERSION
+    assert json.loads((data_dir / "recent_notes.json").read_text(encoding="utf-8"))["notes"] == entries
+
+
+def test_recent_notes_dry_run_preserves_index_and_rebuild_clears_it(tmp_path, monkeypatch):
+    from scripts import utils
+    from scripts.process_notes import write_ai_notes
+
+    vault = tmp_path / "vault"
+    config = _make_vault(vault)
+    [note] = write_ai_notes(vault, "note-a.md", [
+        {"title": "Preserved note", "category": "work/daily", "rewritten_content": "Initial body"},
+    ])
+    data_dir = tmp_path / "dashboard" / "data"
+    index_path = utils.get_ai_note_index_path(config)
+
+    with patch("scripts.analyze.DASHBOARD_DATA_DIR", data_dir), patch("scripts.analyze.get_llm", return_value=FakeLLM()):
+        generate_dashboard_data(config, dry_run=True)
+        assert not index_path.exists()
+        generate_dashboard_data(config)
+        before = index_path.read_bytes()
+        note.write_text(note.read_text(encoding="utf-8").replace("Initial body", "Updated body"), encoding="utf-8")
+        generate_dashboard_data(config, dry_run=True)
+        assert index_path.read_bytes() == before
+
+    original = vault / "raw_notes" / "note-a.md"
+    original.parent.mkdir()
+    original.write_text("Original body", encoding="utf-8")
+    monkeypatch.setattr(utils, "PROJECT_ROOT", tmp_path)
+    assert str(index_path) in utils.reset_analysis_state(config)
+    assert not index_path.exists()
+    assert original.read_text(encoding="utf-8") == "Original body"
+
+
 def test_summary_schema_retry_and_fallback_not_cached(tmp_path):
     from unittest.mock import Mock
     config = _make_vault(tmp_path / "vault")

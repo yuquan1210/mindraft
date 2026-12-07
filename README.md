@@ -175,7 +175,7 @@ python run.py
 
 ### 从头重建（会清空已有分析结果）
 
-`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、场景状态、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。需要保留历史时，应先备份整个笔记目录。普通更新应使用 `--analyze`。
+`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、场景状态、AI 笔记索引、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。需要保留历史时，应先备份整个笔记目录。普通更新应使用 `--analyze`。
 
 ```bash
 python run.py --rebuild
@@ -249,6 +249,7 @@ python -m pytest tests/test_memory.py::test_compression_failure_is_noop_and_retr
 | `{notes_vault}/raw_notes/` | 用户维护的原始笔记 |
 | `{notes_vault}/ai_notes/` | 自动生成的分类笔记 |
 | `{notes_vault}/.mindraft/memory.json` | 记忆、历史归档与处理状态；建议随 vault 备份 |
+| `{notes_vault}/.mindraft/ai_note_index.json` | 近期笔记使用的 frontmatter 缓存，首次分析或缓存缺失时由 `ai_notes/` 重建 |
 | `dashboard/data/` | 自动生成的六份分析 JSON，以及可用时的 `scene.json` |
 | `logs/process_log.jsonl` | 本次及历史运行日志 |
 | `.mindraft.lock` | 防止多个分析进程同时写入的文件锁 |
