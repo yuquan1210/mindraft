@@ -12,13 +12,15 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 ## Dashboard 离线像素房间（4A）
 
-安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`。Dashboard 首张卡片显示「窗边工作室」离线示例。角色依次走到书桌和茶桌，显示气泡，然后回到起点。可用按钮暂停和恢复，切到其他标签页时也会暂停，回到 Dashboard 后继续播放。系统开启「减少动态效果」时，示例默认暂停。
+安装下文的 Python 依赖后，从项目根目录运行 `python run.py --dashboard`。「今日手记」先展示宽幅「窗边工作室」离线示例，紧接着是完整的每日一句。下方可查看五域观察、性格侧写、成长时间轴、最近笔记和活跃标签。界面随系统切换浅色与深色，窄屏上按阅读顺序纵向排列。
+
+角色依次走到书桌和茶桌，显示气泡，然后回到起点。可用按钮暂停和恢复，切到其他标签页时也会暂停，回到 Dashboard 后继续播放。系统开启「减少动态效果」时，示例默认暂停。
 
 示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 后重启服务，即可隐藏 Dashboard 上的示例。也可以访问 [独立预览](http://127.0.0.1:8765/world-preview.html)。如果修改过 `dashboard_port`，请用相应端口。
 
 渲染使用仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
 
-[Dashboard 截图（800px、1200px、暂停及降级状态）](doc/screenshots/phase-4a2/)
+[今日手记截图（桌面、移动端和降级状态）](doc/screenshots/field-journal/)
 
 场景、素材清单及 v1 JSON Schema 位于 `dashboard/fixtures/`、`dashboard/assets/` 和 `dashboard/world/schema/`。素材来源和许可见 [素材说明](dashboard/assets/README.md)。
 

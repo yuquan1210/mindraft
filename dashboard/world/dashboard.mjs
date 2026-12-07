@@ -31,6 +31,7 @@ export async function showWorld(fixture) {
             updatePlayback();
         });
         updatePlayback();
+        status.classList.add('visually-hidden');
         button.hidden = false;
     } catch (error) {
         console.warn('Mindraft world preview failed', error);
