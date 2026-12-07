@@ -8,7 +8,7 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 当前已完成 Phase 1–3：笔记处理、Dashboard、两区记忆压缩和跨周快照。
 
-**Phase 4 像素世界 MVP** 已接入离线单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C），待最终验收。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [实现计划](doc/Mindraft.md#pixel-world-mvp)。
+**Phase 4 像素世界 MVP** 已接入离线单房间渲染（4A）、记忆驱动行为（4B）和有限增量进化（4C），于 2026-12-07 通过用户验收。Work Me / Home Me、多房间与互动作为未来目标，笔记关联/URL 增强（Phase 5）在 MVP 后独立排期，短笔记批处理继续延后。具体边界和验收见 [像素世界实现计划](doc/Mindraft.md#pixel-world-mvp)。接下来先[验证笔记分类浏览与产物布局](doc/Mindraft.md#pre-phase-5-note-processing)，再进入 Phase 5。
 
 ## Dashboard 像素房间
 
