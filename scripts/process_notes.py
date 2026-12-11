@@ -33,7 +33,7 @@ logger = logging.getLogger("mindraft")
 
 def process_new_notes(config: dict, dry_run: bool = False):
     """处理 raw_notes 中的新笔记。"""
-    layout = config.get("ai_note_layout", "split")
+    layout = config.get("ai_note_layout", "single_file")
     if layout not in ("split", "single_file"):
         raise ValueError("ai_note_layout 必须是 split 或 single_file")
     vault = Path(config["notes_vault_path"]).expanduser()

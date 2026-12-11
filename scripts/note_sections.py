@@ -1,4 +1,4 @@
-"""Markdown format used by the single-file note trial."""
+"""Markdown format for single-file generated notes."""
 
 import os
 import re

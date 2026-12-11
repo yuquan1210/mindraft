@@ -4,8 +4,8 @@
 # 笔记仓库路径（指向 notes-vault 本地路径）
 notes_vault_path: ~/Developer/notes-vault
 
-# 生成笔记布局。single_file 试用：每篇新原笔记生成一份带分类段落的 Markdown。
-ai_note_layout: split               # split | single_file
+# 每篇新原笔记默认生成一份带分类段落的 Markdown。
+ai_note_layout: single_file         # single_file | split
 
 # LLM 配置（改 llm_provider 这一行切换模型）
 llm_provider: deepseek           # kimi | openai | anthropic | deepseek

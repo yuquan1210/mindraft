@@ -70,6 +70,7 @@ MULTI_DOMAIN_FAKE_RESPONSE = {
 def _make_config(vault_path: Path) -> dict:
     return {
         "notes_vault_path": str(vault_path),
+        "ai_note_layout": "split",
         "llm_provider": "kimi",
         "llm_model": "moonshot-v1-32k",
         "api_keys": {"kimi": "fake-key"},
@@ -168,8 +169,9 @@ def test_split_note_writes_multiple_ai_notes():
         assert memory["tag_candidates"]["running"]["count"] == 1
 
 
-def test_single_file_trial_commits_once_and_does_not_reprocess_diary_edits(tmp_path):
-    config = {**_make_config(tmp_path), "ai_note_layout": "single_file"}
+def test_default_single_file_commits_once_and_does_not_reprocess_diary_edits(tmp_path):
+    config = _make_config(tmp_path)
+    del config["ai_note_layout"]
     original = "Sprint planning in the morning, went for a run after work to unwind."
     _write_raw_note(tmp_path, "2026-07-27.md", original)
     _write_raw_note(tmp_path, "draft.md", "hi")
