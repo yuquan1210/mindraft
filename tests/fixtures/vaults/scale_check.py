@@ -14,7 +14,7 @@ from scripts import analyze, process_notes, scene, utils
 from scripts.llm.base import BaseLLM
 from scripts.memory import archive_entry, sync_original_order
 from scripts.memory_state import create_initial_memory, DOMAINS, load_memory
-from scripts.note_sections import SECTION_ROUTE, write_section_note
+from scripts.note_sections import SECTION_ROUTE, read_note_frontmatter, write_section_note
 from scripts.recent_notes import build_note_catalog, find_section_document
 
 TEMPLATES = Path(__file__).parent / "everyday-mixed" / "raw_notes"
@@ -118,13 +118,13 @@ def exercise(root, size, *, single_file=False):
     scene_path = utils.get_scene_state_path(config)
     scene_export = data / "scene.json"
 
-    def analyze_once(label):
+    def analyze_once(label, *args):
         start = perf_counter()
-        run.main()
+        with patch.object(sys, "argv", ["run.py", "--analyze", *args]):
+            run.main()
         print(f"{label}: {perf_counter() - start:.2f}s", flush=True)
 
     with (
-        patch.object(sys, "argv", ["run.py", "--analyze"]),
         patch.object(run, "load_config", return_value=config),
         patch.object(utils, "PROJECT_ROOT", root),
         patch.object(analyze, "DASHBOARD_DATA_DIR", data),
@@ -197,6 +197,42 @@ def exercise(root, size, *, single_file=False):
         assert scene_path.read_bytes() == scene_snapshot
         assert processor.chat_json.call_count == len(BATCH) + 2
         assert summary.chat_json.call_count == director.chat_json.call_count == 3
+
+        draft = vault / "raw_notes" / "draft.md"
+        draft.write_text("草稿", encoding="utf-8")
+        analyze_once("Record a short draft")
+        assert load_memory(memory_path)["meta"]["skipped_note_hashes"].keys() == {draft.name}
+        analyze_once("Unchanged draft")
+        assert processor.chat_json.call_count == len(BATCH) + 2
+        draft.write_text("- 完成草稿：把今天收到的工具清单与下一班安排写进交接登记卡。\n", encoding="utf-8")
+        processor.chat_json.side_effect = [note_response(draft.name)]
+        analyze_once("Process the completed draft")
+        assert not load_memory(memory_path)["meta"]["skipped_note_hashes"]
+        assert load_memory(memory_path)["meta"]["processed_notes"][-1] == draft.name
+        assert processor.chat_json.call_count == len(BATCH) + 3
+
+        if single_file:
+            document = ai_notes / "by-source" / draft.name
+            ids = [section["id"] for section in read_note_frontmatter(document)["sections"]]
+            with draft.open("a", encoding="utf-8") as raw:
+                raw.write("- 新安排：星期五归还工具。\n")
+            update = note_response(draft.name)
+            body = "在交接卡上写明星期五归还工具。"
+            update["notes"][0]["rewritten_content"] = body
+            processor.chat_json.side_effect = [update]
+            memory_snapshot = memory_path.read_bytes()
+            summary_calls = summary.chat_json.call_count
+            director_calls = director.chat_json.call_count
+            analyze_once("Refresh the edited entry", "--refresh-note", draft.name)
+            assert body in document.read_text(encoding="utf-8")
+            assert [section["id"] for section in read_note_frontmatter(document)["sections"]] == ids
+            assert memory_path.read_bytes() == memory_snapshot
+            (data / "recent_notes.json").unlink()
+            analyze_once("Recover note projections on an unchanged refresh", "--refresh-note", draft.name)
+            assert (data / "recent_notes.json").is_file()
+            assert processor.chat_json.call_count == len(BATCH) + 4
+            assert summary.chat_json.call_count == summary_calls
+            assert director.chat_json.call_count == director_calls
 
     print("PASS: no duplicate processing, preserved history, correct recent notes, zero model calls on cached runs")
 

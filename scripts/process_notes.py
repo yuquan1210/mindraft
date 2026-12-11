@@ -4,6 +4,7 @@ from copy import deepcopy
 import logging
 import re
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 
 import yaml
@@ -13,11 +14,13 @@ from scripts.llm_factory import get_llm
 from scripts.schemas import PROCESS_NOTE_SCHEMA, MEMORY_UPDATE_SCHEMA, validate_llm_output
 from scripts.memory_state import create_initial_memory, load_memory
 from scripts.llm_calls import validated_call_with_retry
-from scripts.prompts import NOTE_PROCESSOR_ROLE
+from scripts.prompts import NOTE_PROCESSOR_ROLE, NOTE_REFRESH_INSTRUCTIONS
 from scripts.skill_loader import build_system_prompt
 from scripts.note_filter import should_skip_note, group_notes_for_processing
-from scripts.note_sections import write_section_note
+from scripts.note_sections import read_note_frontmatter, write_section_note
+from scripts.recent_notes import find_source_section_note
 from scripts.utils import (
+    get_ai_note_index_path,
     safe_write_json,
     token_estimate,
     today_iso,
@@ -29,6 +32,10 @@ from scripts.utils import (
 )
 
 logger = logging.getLogger("mindraft")
+
+
+class NoteRefreshError(ValueError):
+    """An entry cannot be refreshed safely."""
 
 
 def process_new_notes(config: dict, dry_run: bool = False):
@@ -51,31 +58,31 @@ def process_new_notes(config: dict, dry_run: bool = False):
     token_method = config.get("token_estimation", "char_ratio")
 
     processed = set(memory["meta"]["processed_notes"])
+    draft_hashes = memory["meta"]["skipped_note_hashes"]
     all_notes = sorted(vault.glob("raw_notes/*.md"))
     new_notes = []
-    skipped = []
+    drafts_changed = False
 
     for note_path in all_notes:
         if note_path.name in processed:
             continue
         content = note_path.read_text(encoding="utf-8")
+        source_hash = sha256(content.encode("utf-8")).hexdigest()
         skip, reason = should_skip_note(content, config)
         if skip:
-            skipped.append({"name": note_path.name, "reason": reason})
-            memory["meta"]["processed_notes"].append(note_path.name)
-            logger.info(f"跳过笔记 {note_path.name}：{reason}")
+            if draft_hashes.get(note_path.name) != source_hash:
+                draft_hashes[note_path.name] = source_hash
+                drafts_changed = True
+                logger.info(f"跳过笔记 {note_path.name}：{reason}")
             continue
-        new_notes.append({"name": note_path.name, "content": content, "path": note_path})
+        new_notes.append({"name": note_path.name, "content": content, "path": note_path, "source_hash": source_hash})
+
+    if drafts_changed and not dry_run:
+        safe_write_json(str(memory_path), memory)
 
     if not new_notes:
         logger.info("没有新的有效笔记需要处理")
-        if skipped and not dry_run:
-            safe_write_json(str(memory_path), memory)
         return memory
-
-    # 先保存被跳过的笔记标记，避免丢失
-    if skipped and not dry_run:
-        safe_write_json(str(memory_path), memory)
 
     groups = group_notes_for_processing(new_notes, config)
     logger.info(f"待处理 {len(new_notes)} 篇笔记，分为 {len(groups)} 组")
@@ -98,6 +105,7 @@ def process_new_notes(config: dict, dry_run: bool = False):
             all_tags = [tag for f in fragments for tag in f.get("tags", [])]
             update_tag_candidates(candidate, all_tags)
             candidate["meta"]["processed_notes"].append(note["name"])
+            candidate["meta"]["skipped_note_hashes"].pop(note["name"], None)
             candidate["meta"]["last_updated"] = today_iso()
             candidate["meta"]["version"] += 1
             candidate["meta"]["active_memory_token_estimate"] = token_estimate(
@@ -106,7 +114,8 @@ def process_new_notes(config: dict, dry_run: bool = False):
             sync_original_order(candidate)
             if not dry_run:
                 if layout == "single_file":
-                    written_paths = [write_section_note(vault, note["name"], fragments)]
+                    written_paths = [write_section_note(vault, note["name"], fragments,
+                                                        source_hash=note["source_hash"])]
                 else:
                     written_paths = write_ai_notes(vault, note["name"], fragments)
                 safe_write_json(str(memory_path), candidate)
@@ -122,6 +131,49 @@ def process_new_notes(config: dict, dry_run: bool = False):
     return memory
 
 
+def refresh_note(config: dict, raw_name: str, *, dry_run: bool = False) -> dict:
+    """Regenerate one committed single-file note without replaying its memory."""
+    if Path(raw_name).name != raw_name or not raw_name.endswith(".md"):
+        raise NoteRefreshError("请指定原笔记的 Markdown 文件名（如 2026-12-11.md）")
+    vault = Path(config["notes_vault_path"]).expanduser().resolve()
+    raw_path = vault / "raw_notes" / raw_name
+    if not raw_path.is_file():
+        raise NoteRefreshError(f"找不到原笔记 {raw_name}")
+    memory = load_memory(get_memory_path(config))
+    if raw_name not in memory["meta"]["processed_notes"]:
+        raise NoteRefreshError(f"{raw_name} 尚未处理，请先运行常规分析")
+    source = f"raw_notes/{raw_name}"
+    target = find_source_section_note(vault / "ai_notes", get_ai_note_index_path(config), source)
+    if target is None:
+        raise NoteRefreshError(f"{raw_name} 需要一份可唯一定位的单文件生成笔记才能刷新")
+    previous = read_note_frontmatter(target)
+    if previous.get("source") != source or previous.get("layout") != "single_file":
+        raise NoteRefreshError(f"{raw_name} 的生成笔记来源已变化，请检查后重试")
+
+    content = raw_path.read_text(encoding="utf-8")
+    source_hash = sha256(content.encode("utf-8")).hexdigest()
+    if source_hash == previous.get("source_hash"):
+        logger.info("%s 内容未变化，复用已生成笔记", raw_name)
+        return memory
+    skip, reason = should_skip_note(content, config)
+    if skip:
+        raise NoteRefreshError(f"{raw_name} 暂不满足笔记筛选条件（{reason}）")
+
+    try:
+        note = {"name": raw_name, "content": content,
+                "previous_sections": [{"category": section["category"], "title": section["title"]}
+                                      for section in previous["sections"]]}
+        result = _call_with_retry(note, memory, get_llm(config), config)
+        if not dry_run:
+            write_section_note(vault, raw_name, result["notes"], source_hash=source_hash,
+                               target=target, previous=previous)
+    except Exception as exc:
+        raise NoteRefreshError(f"刷新 {raw_name} 失败：{_friendly_error(exc)}") from exc
+    logger.info("%s%s %s → %d 个段落", "[DRY-RUN] " if dry_run else "",
+                "将刷新" if dry_run else "已刷新", raw_name, len(result["notes"]))
+    return memory
+
+
 def process_single_note(note: dict, memory: dict, llm, config: dict) -> dict:
     """调用 LLM 处理单篇笔记。"""
     system = build_system_prompt("process_note", NOTE_PROCESSOR_ROLE, config)
@@ -133,6 +185,9 @@ def process_single_note(note: dict, memory: dict, llm, config: dict) -> dict:
 
 内容：
 {note['content']}"""
+    if "previous_sections" in note:
+        system += "\n\n" + NOTE_REFRESH_INSTRUCTIONS
+        user_content += "\n\n上一版生成段落：\n" + json.dumps(note["previous_sections"], ensure_ascii=False)
     return llm.chat_json(system=system, user=user_content)
 
 
