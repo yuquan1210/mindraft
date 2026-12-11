@@ -994,3 +994,22 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 使用固定响应检查处理记录。跳过的草稿补齐，以及成功处理的日记续写后，复跑均跳过同名输入，生成文件、记忆和标签计数沿用已有记录。在单文件写入后注入记忆 checkpoint 失败，核对未完成产物清理以及单次记忆和标签提交。
 - `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 与 `--notes 5000 --single-file` 均通过，覆盖混合存量、增量、模型失败重试、下次恢复、统计和近期段落链接。无变化复跑分别约 0.08 秒和 0.31 秒，模型调用均为零。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 95 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-single-file-browser-smoke-final` 验证两种布局的移动端浏览、段落定位、代码内容的纯文本显示和段落文件缺失时的降级。见[移动端混合布局](screenshots/single-file-note-trial/single-file-mixed-mobile.png)和[段落缺失降级](screenshots/single-file-note-trial/single-file-missing-section.png)。
+
+### 2026-12-11 分类笔记独立页面与界面圆角
+
+- 顶部「分类笔记」导航打开 `/notes.html`，原 `/#note-browser` 书签会转到新页面。分类目录在进入新页面时加载，领域与子类筛选、正文展开和段落链接沿用现有流程。
+- 概览的工作室、每日一句和空状态，以及分类卡片、筛选控件和段落阅读页采用圆角。分类展开控件用圆端加减号表示状态。概览与分类笔记跟随系统浅色或深色外观。
+- 使用 `scripts.serve.make_handler` 以只读方式浏览真实 vault 的 74 条分类产物。Chrome 在 1200px 中验证概览入口、旧书签、领域和子类筛选、正文与磁盘 Markdown 一致、打开生成文件，以及浏览器外观改变时即时切换主题。真实 vault 读前读后校验和一致，未调用模型。见[浅色真实数据](screenshots/standalone-category-page/real-vault-notes-desktop-light.png)和[深色真实数据](screenshots/standalone-category-page/real-vault-notes-desktop-dark.png)。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 95 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-standalone-notes-smoke` 验证 800px 和 1200px 概览、390px 分类页、空目录、旧书签和丢失正文。见[概览圆角](screenshots/standalone-category-page/dashboard-world-1200.png)、[移动端键盘展开](screenshots/standalone-category-page/category-browser-synthetic-mobile.png)和[段落缺失](screenshots/standalone-category-page/single-file-missing-section.png)。
+
+### 2026-12-11 顶部主题按钮
+
+- 概览、分类笔记和段落阅读页顶部提供浅色与深色切换。首次访问使用系统外观，手动选择保存在当前浏览器的同一站点下，刷新和打开其他 Dashboard 页面时继续使用。同一站点的已开标签页也会同步切换。
+- 对真实 vault 的 74 条产物仅运行展示流程，核验浅色和深色切换、返回概览后保留主题，以及分类筛选和正文读取。未调用模型，原 vault 校验和一致。[深色和切换按钮](screenshots/standalone-category-page/real-vault-notes-desktop-dark.png) · [切换后浅色](screenshots/standalone-category-page/real-vault-notes-desktop-light.png)
+- `.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-theme-switch-smoke` 通过，覆盖键盘切换、标签页同步、刷新保留和手动主题优先于系统外观。离线 Python 与 Node 测试分别通过 95 项和 10 项。[移动端顶部按钮](screenshots/standalone-category-page/dashboard-theme-toggle-mobile.png)
+- 修正重启 Dashboard 后 Chrome 仍复用旧界面资源的问题。本地服务要求浏览器重新验证 HTML、CSS 和 JavaScript，启动时打开带新参数的地址。本轮样式和脚本使用新资源地址绕过已有缓存。用 `run.py --dashboard` 重启后，Chrome 已请求新版入口、样式和主题脚本；另从 `http://localhost:8765/` 验证主题按钮和分类笔记导航。离线 Python 测试 95 项与 Chrome 冒烟测试通过。
+
+### 2026-12-11 简化顶部导航与操作按钮
+
+- 顶部导航只包含「概览」和「分类笔记」。五域观察与记忆档案在概览内展示，页眉日期移除。播放与暂停、浅色与深色、加载更多笔记均使用图标，保留键盘操作和无障碍名称。
+- Chrome 冒烟测试覆盖 800px、1200px 概览及 390px 分类笔记，验证页面入口、播放暂停、主题跨页面保留和分页。离线 Python 测试通过 95 项，Node 场景测试通过 10 项。用真实 vault 的 78 条现有产物验证独立页的筛选、正文与主题切换，原 vault 校验和一致。见[概览播放中](screenshots/standalone-category-page/dashboard-world-1200.png)、[概览暂停时](screenshots/standalone-category-page/dashboard-world-paused-1200.png)和[移动端导航](screenshots/standalone-category-page/dashboard-theme-toggle-mobile.png)。

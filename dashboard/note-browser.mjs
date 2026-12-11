@@ -1,3 +1,5 @@
+import {domainLabels, domains, fetchJson, formatNoteTitle, showDashboardTitle} from './shared.mjs';
+
 const PAGE_SIZE = 12;
 
 function generatedNoteHref(path) {
@@ -14,15 +16,15 @@ function setOptions(select, allLabel, values) {
     }
 }
 
-function makeNoteRow(note, domainLabel, formatTitle) {
+function makeNoteRow(note) {
     const row = document.createElement('li');
     const details = document.createElement('details');
     const heading = document.createElement('summary');
     const title = document.createElement('strong');
-    title.textContent = formatTitle(note);
+    title.textContent = formatNoteTitle(note);
     const meta = document.createElement('span');
     meta.className = 'note-meta';
-    const category = [domainLabel, note.subcategory].filter(Boolean).join(' / ');
+    const category = [domainLabels[note.category], note.subcategory].filter(Boolean).join(' / ');
     meta.append(category);
     if (note.journal_date) {
         const time = document.createElement('time');
@@ -71,7 +73,7 @@ function makeNoteRow(note, domainLabel, formatTitle) {
     return row;
 }
 
-export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, fetchJson}) {
+async function showNoteBrowser() {
     const status = document.getElementById('note-browser-status');
     const data = await fetchJson('/note-catalog.json', {signal: AbortSignal.timeout(15_000)});
     const notes = data.notes
@@ -97,7 +99,7 @@ export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, f
     function showMore() {
         const start = list.children.length;
         for (const note of matching.slice(start, start + PAGE_SIZE)) {
-            list.append(makeNoteRow(note, domainLabels[note.category], formatNoteTitle));
+            list.append(makeNoteRow(note));
         }
         const shown = list.children.length;
         more.hidden = shown >= matching.length;
@@ -136,3 +138,20 @@ export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, f
     updateSubcategories();
     document.getElementById('note-filters').hidden = false;
 }
+
+async function loadPageTitle() {
+    const runtime = await fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)}).catch(() => null);
+    const config = runtime?.dashboard_title ? runtime : await fetchJson('data/config.json', {
+        signal: AbortSignal.timeout(5000),
+    }).catch(() => null);
+    if (typeof config?.dashboard_title === 'string' && config.dashboard_title) {
+        showDashboardTitle(config.dashboard_title);
+        document.title = `分类笔记 · ${config.dashboard_title}`;
+    }
+}
+
+loadPageTitle();
+showNoteBrowser().catch(error => {
+    document.getElementById('note-browser-status').textContent = '分类笔记暂时无法加载。';
+    console.warn('Mindraft note browser is unavailable', error);
+});

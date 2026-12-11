@@ -3,7 +3,7 @@
     aspect-ratio: 4 / 3;
     background: #1b2321;
     border: 1px solid #42594b;
-    border-radius: 0.5rem;
+    border-radius: 0.875rem;
     overflow: hidden;
 }
 
@@ -23,7 +23,7 @@
     margin: 0;
     padding: 0.3em 0.6em;
     overflow-wrap: anywhere;
-    border-radius: 0.25rem;
+    border-radius: 0.625rem;
     background: #f0eadc;
     color: #19231f;
     font-size: clamp(0.75rem, 2.5vw, 1rem);

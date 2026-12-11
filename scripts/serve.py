@@ -6,6 +6,7 @@ import webbrowser
 from html import escape
 from io import BytesIO
 from pathlib import Path
+from time import time_ns
 from urllib.parse import quote, unquote, urlsplit
 
 from scripts.memory_state import load_memory
@@ -54,6 +55,12 @@ def make_handler(config, dashboard_dir):
             if Path(path).suffix == ".md" and Path(path).is_relative_to(ai_notes_dir):
                 return "text/plain; charset=utf-8"
             return super().guess_type(path)
+
+        def end_headers(self):
+            path = urlsplit(self.path).path
+            if path == "/" or Path(path).suffix in {".html", ".css", ".js", ".mjs"}:
+                self.send_header("Cache-Control", "no-cache")
+            super().end_headers()
 
         def send_head(self):
             request = urlsplit(self.path)
@@ -104,17 +111,15 @@ def make_handler(config, dashboard_dir):
                                 f'<p>{category}</p><pre>{escape(bodies[anchor])}</pre></section>')
             markdown_url = quote(f"/ai_notes/{path.as_posix()}")
             page = f"""<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{title} · Mindraft</title>
-<style>
-    :root {{ color-scheme: light dark; }}
-    body {{ max-width: 46rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; }}
-    section {{ margin: 2rem 0; scroll-margin-top: 1rem; }}
-    section:target h2 {{ text-decoration: underline; }}
-    pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
-</style>
-<main><h1>{title}</h1><p><a href="{markdown_url}">查看 Markdown 文件</a></p>
-<nav aria-label="分类段落"><ul>{''.join(links)}</ul></nav>{''.join(sections)}</main></html>"""
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Mindraft</title><script src="/theme.js?v=20261211"></script>
+<link rel="stylesheet" href="/style.css?v=20261211"></head>
+<body><main class="page-width journal note-document">
+<header class="journal-heading"><h1>{title}</h1>
+<button class="icon-button" data-theme-toggle type="button" hidden></button></header>
+<p><a href="/notes.html">分类笔记</a> · <a href="{markdown_url}">查看 Markdown 文件</a></p>
+<nav aria-label="分类段落"><ul>{''.join(links)}</ul></nav>{''.join(sections)}</main></body></html>"""
             return self._send_content(page.encode("utf-8"), "text/html; charset=utf-8")
 
         def _send_content(self, content, content_type):
@@ -143,7 +148,7 @@ def start_server(config: dict, open_browser: bool = False):
         url = f"http://localhost:{httpd.server_port}"
         logger.info("Dashboard 服务器启动: %s", url)
         if open_browser:
-            webbrowser.open(url)
+            webbrowser.open(f"{url}/?open={time_ns()}")
         logger.info("按 Ctrl+C 停止服务器")
         try:
             httpd.serve_forever()

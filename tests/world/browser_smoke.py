@@ -107,10 +107,15 @@ def check_dashboard(page, base_url, output, width):
     expect(page.locator("#active-tags-list li")).to_have_count(1)
     expect(page.locator("#active-tags-list li")).to_contain_text("晚间写作")
     expect(page.locator("#active-tags-list .tag-count")).to_have_text("3 篇")
-    expect(page.locator("#journal-date")).to_have_attribute("datetime", "2026-11-30T12:00:00.000Z")
+    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记"])
+    expect(page.locator(".site-header time")).to_have_count(0)
+    expect(page.get_by_role("heading", name="五域观察")).to_be_visible()
+    expect(page.get_by_role("heading", name="记忆档案")).to_be_visible()
     expect(page.get_by_text("离线示例", exact=True)).to_be_visible()
     button = page.get_by_role("button", name="暂停", exact=True)
     expect(button).to_be_visible()
+    expect(button).to_have_attribute("data-icon", "pause")
+    expect(button).to_have_text("")
     canvas = page.locator("#world-room canvas")
     room = page.locator("#world-section").bounding_box()
     insight = page.locator("#daily-insight-section").bounding_box()
@@ -128,7 +133,10 @@ def check_dashboard(page, base_url, output, width):
     assert canvas.screenshot() == playing, "The scene moved while paused"
     page.screenshot(path=output / f"dashboard-world-paused-{width}.png")
 
-    page.get_by_role("button", name="播放", exact=True).click(force=True)
+    play = page.get_by_role("button", name="播放", exact=True)
+    expect(play).to_have_attribute("data-icon", "play")
+    expect(play).to_have_text("")
+    play.click(force=True)
     page.clock.run_for(500)
     assert canvas.screenshot() != playing, "The scene did not resume"
     page.evaluate("""() => {
@@ -176,11 +184,26 @@ def check_note_browser(browser, base_url, output):
             route.fulfill(status=404)
 
     page.route("**/ai_notes/**", note_body)
+    requests = []
+    page.on("request", lambda request: requests.append(urlsplit(request.url).path))
     page.goto(base_url)
+    expect(page.locator("#world-room canvas")).to_be_visible()
+    expect(page.locator("#note-browser")).to_have_count(0)
+    assert "/note-catalog.json" not in requests
+    requests.clear()
     page.get_by_role("link", name="分类笔记").click()
+    expect(page).to_have_url(f"{base_url.rstrip('/')}/notes.html")
+    expect(page.get_by_role("heading", name="分类笔记", level=1)).to_be_visible()
+    expect(page.get_by_role("link", name="分类笔记")).to_have_attribute("aria-current", "page")
+    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记"])
     listing = page.locator("#note-browser-list")
     expect(listing.locator("li")).to_have_count(12)
-    page.get_by_role("button", name="显示更多笔记").click()
+    assert not any(path.startswith(("/fixtures/", "/assets/", "/vendor/", "/data/scene.json"))
+                   for path in requests), requests
+    more = page.get_by_role("button", name="显示更多笔记")
+    expect(more).to_have_attribute("data-icon", "more")
+    expect(more).to_have_text("")
+    more.press("Enter")
     expect(listing.locator("li")).to_have_count(14)
 
     page.get_by_label("领域").select_option("life")
@@ -196,7 +219,13 @@ def check_note_browser(browser, base_url, output):
         "href", "/ai_notes/life/reading/%E6%99%A8%E8%AF%BB%20caf%C3%A9.md"
     )
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-    page.locator("#note-browser").screenshot(path=output / "category-browser-synthetic-mobile.png")
+    dark_background = page.locator("body").evaluate("body => getComputedStyle(body).backgroundColor")
+    assert dark_background == "rgb(37, 40, 34)"
+    assert listing.locator("details").first.evaluate("row => parseFloat(getComputedStyle(row).borderRadius)") >= 12
+    page.screenshot(path=output / "category-browser-synthetic-mobile.png")
+    page.emulate_media(color_scheme="light")
+    expect(page.locator("body")).to_have_css("background-color", "rgb(245, 240, 229)")
+    page.emulate_media(color_scheme="dark")
 
     listing.locator("summary").nth(1).click()
     expect(listing.locator(".note-browser-body").nth(1)).to_contain_text("无法读取正文")
@@ -209,6 +238,10 @@ def check_note_browser(browser, base_url, output):
     expect(listing.locator("script")).to_have_count(0)
     page.get_by_label("领域").select_option("growth")
     expect(page.locator("#note-browser-status")).to_have_text("此分类下没有生成笔记。")
+    page.get_by_role("link", name="概览").click()
+    expect(page.get_by_role("heading", name="今日手记", level=1)).to_be_visible()
+    page.goto(f"{base_url.rstrip('/')}/#note-browser")
+    expect(page).to_have_url(f"{base_url.rstrip('/')}/notes.html")
     page.close()
 
 
@@ -231,8 +264,7 @@ def check_single_file_note_browser(browser, output):
         with sample_server(vault) as base_url:
             page = browser.new_page(viewport={"width": 390, "height": 860}, color_scheme="dark")
             route_sample_data(page, base_url)
-            page.goto(base_url)
-            page.get_by_role("link", name="分类笔记").click()
+            page.goto(f"{base_url}/notes.html")
             page.get_by_label("领域").select_option("life")
             page.get_by_label("子类").select_option("reading")
             listing = page.locator("#note-browser-list")
@@ -254,9 +286,13 @@ def check_single_file_note_browser(browser, output):
             document = popup.value
             expect(document.locator("section:target h2")).to_have_text("代码练习")
             expect(document.locator("section:target pre")).to_have_text(coding["rewritten_content"])
-            expect(document.locator("script")).to_have_count(0)
+            expect(document.locator("section script")).to_have_count(0)
             expect(document.locator("section")).to_have_count(2)
+            document.get_by_role("button", name="切换到浅色").click()
+            expect(document.locator("body")).to_have_css("background-color", "rgb(245, 240, 229)")
+            expect(page.get_by_role("button", name="切换到深色")).to_be_visible()
             document.close()
+            page.get_by_role("button", name="切换到深色").click()
 
             listing.locator("summary").click()
             page.get_by_label("领域").select_option("life")
@@ -265,6 +301,41 @@ def check_single_file_note_browser(browser, output):
             expect(listing.locator(".note-browser-body").first).to_contain_text("无法读取正文")
             page.locator("#note-browser").screenshot(path=output / "single-file-missing-section.png")
             page.close()
+
+
+def check_theme_switch(browser, base_url, output):
+    context = browser.new_context(viewport={"width": 390, "height": 860}, color_scheme="light")
+    overview = context.new_page()
+    route_sample_data(overview, base_url)
+    overview.goto(base_url)
+    expect(overview.locator("body")).to_have_css("background-color", "rgb(245, 240, 229)")
+    moon = overview.get_by_role("button", name="切换到深色")
+    expect(moon).to_have_attribute("data-icon", "moon")
+    expect(moon).to_have_text("")
+    moon.press("Space")
+    expect(overview.locator("body")).to_have_css("background-color", "rgb(37, 40, 34)")
+    assert overview.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+    notes = context.new_page()
+    route_sample_data(notes, base_url)
+    notes.goto(f"{base_url.rstrip('/')}/notes.html")
+    notes.reload()
+    expect(notes.locator("body")).to_have_css("background-color", "rgb(37, 40, 34)")
+    expect(notes.locator("html")).to_have_css("color-scheme", "dark")
+    sun = notes.get_by_role("button", name="切换到浅色")
+    expect(sun).to_have_attribute("data-icon", "sun")
+    expect(sun).to_have_text("")
+    sun.click()
+    expect(overview.get_by_role("button", name="切换到深色")).to_be_visible()
+    expect(overview.locator("body")).to_have_css("background-color", "rgb(245, 240, 229)")
+    notes.emulate_media(color_scheme="dark")
+    expect(notes.locator("body")).to_have_css("background-color", "rgb(245, 240, 229)")
+    expect(notes.get_by_role("button", name="切换到深色")).to_be_visible()
+    overview.reload()
+    expect(overview.get_by_role("button", name="切换到深色")).to_be_visible()
+    expect(overview.locator("#daily-insight-section")).to_be_visible()
+    overview.locator(".site-header").screenshot(path=output / "dashboard-theme-toggle-mobile.png")
+    context.close()
 
 
 def check_dashboard_fallbacks(browser, base_url, output):
@@ -277,10 +348,12 @@ def check_dashboard_fallbacks(browser, base_url, output):
     page.route("**/data/**", no_analysis)
     page.goto(base_url)
     expect(page.locator("#empty-state")).to_be_visible()
-    expect(page.locator("#note-browser-status")).to_have_text("还没有可浏览的生成笔记。")
     expect(page.locator("#world-room canvas")).to_be_visible()
-    expect(page.get_by_role("link", name="五域观察")).to_be_hidden()
+    expect(page.get_by_role("heading", name="五域观察")).to_be_hidden()
     page.screenshot(path=output / "dashboard-world-no-analysis.png", full_page=True)
+    page.get_by_role("link", name="分类笔记").click()
+    expect(page.locator("#note-browser-status")).to_have_text("还没有可浏览的生成笔记。")
+    page.get_by_role("link", name="概览").click()
     page.unroute("**/data/**", no_analysis)
 
     fixture_routes = {
@@ -497,6 +570,7 @@ def check_preview(base_url, output, channel=None, soak=False):
             page.close()
         check_note_browser(browser, base_url, output)
         check_single_file_note_browser(browser, output)
+        check_theme_switch(browser, base_url, output)
         check_dashboard_fallbacks(browser, base_url, output)
         check_generated_scene(browser, base_url, output)
         check_lifecycle(browser, base_url)

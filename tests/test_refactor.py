@@ -154,6 +154,7 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
     dashboard = tmp_path / 'dashboard'
     dashboard.mkdir()
     (dashboard / 'index.html').write_text('<h1>Mindraft</h1>')
+    (dashboard / 'theme.js').write_text('/* dashboard theme */')
     vault = tmp_path / 'vault'
     (vault / 'ai_notes').mkdir(parents=True)
     (vault / 'ai_notes' / 'note.md').write_text('generated note')
@@ -196,6 +197,10 @@ def test_http_serves_dashboard_and_generated_note_only(tmp_path):
             base = f'http://127.0.0.1:{server.server_port}'
             with urlopen(base + '/') as response:
                 assert b'Mindraft' in response.read()
+                assert response.headers['Cache-Control'] == 'no-cache'
+            with urlopen(base + '/theme.js?v=trial') as response:
+                assert response.headers['Cache-Control'] == 'no-cache'
+                assert response.read() == b'/* dashboard theme */'
             with urlopen(base + '/ai_notes/note.md') as response:
                 assert response.read() == b'generated note'
                 assert response.headers['Content-Type'] == 'text/plain; charset=utf-8'
