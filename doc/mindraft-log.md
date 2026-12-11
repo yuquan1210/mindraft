@@ -249,7 +249,7 @@
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
 | Phase 5 前：笔记分类浏览与产物整理 | 分类浏览与单文件默认布局已合并，日内续写已实现 | — | 分类浏览、单文件布局、稳定片段 ID、草稿重试、单篇刷新 |
-| Phase 5：笔记关联与链接增强 | ⬜ 分类浏览验证后独立排期 | — | 按片段 ID 关联、URL 摘要、关系图 |
+| Phase 5：笔记关联与链接增强 | Dashboard 相关笔记已实现，待 PR 验收 | — | 按片段 ID 关联、关联原因、Dashboard 双向链接；后续规划 Obsidian 链接、URL 摘要和关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
 
@@ -1027,3 +1027,11 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 只有分类与标题都唯一匹配的段落保留原 ID，生成顺序变化不会改变已有链接。移除的 ID 不再分配。未存原文指纹的旧单文件产物在第一次显式刷新时补写。旧拆分布局可照常浏览。
 - 使用真实 vault 的隔离副本，通过 `run.py --analyze` 验证合成草稿跳过、补齐和后续复用，再通过 `run.py --analyze --refresh-note <原始文件名>` 验证一篇真实跨类日记的续写。DeepSeek `deepseek-v4-flash` 针对两篇样本各调用一次笔记处理，无重试。常规分析跳过已处理日记的续写，显式刷新后的三个段落包含续写内容并保留两个原链接。Chrome 核对段落内容和保留链接，刷新前后记忆、标签和场景状态字节相同，无变化重跑零模型调用，原 vault 校验和一致。见[真实日记刷新后定位到新增段落](screenshots/pre-phase-5-note-refresh/real-vault-refreshed-section.png)和[补写后的合成草稿](screenshots/pre-phase-5-note-refresh/completed-synthetic-draft.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 97 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-refresh-browser-smoke` 通过。`.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 与 `--notes 5000 --single-file` 均通过，覆盖混合布局、增量处理、重试与恢复、短草稿补齐、显式刷新，以及在零模型调用下恢复 Dashboard 最近笔记数据。
+
+### 2026-12-11 Phase 5A Dashboard 相关笔记
+
+- 常规分析复用生成笔记索引，在具有稳定 ID 的片段间按标题与摘要中的罕见共词选取候选。每个片段的初选数量有上限，重复主题由模型结合日期、标题、摘要与正文节选核对。高强度匹配要求能从两端内容指出共同项目、事件或明确延续的证据。
+- `.mindraft/relationships.json` 原子保存各候选的两端指纹及核验结果。内容一致时复用结果，候选批次失败后下次分析重试。`--rebuild` 清除并重建关系产物。
+- Dashboard 在有相关片段的正文下展示双向跳转、标题和关联理由。通过稳定 ID 解析移动后的生成文件。编辑内容、丢失文件或重复 ID 导致目标无法可靠解析时，页面隐藏关联。浏览流程和 `--refresh-note` 继续使用各自的既有入口，下一次常规分析核对变化后的内容。
+- 在真实 vault 隔离副本运行 `run.py --analyze`，对 21 篇原笔记的 73 个生成片段选出 73 对候选。DeepSeek `deepseek-v4-flash` 用 7 批评估候选，实际 8 次调用，含 1 次自动重试，建立 30 对关联。用 Chrome 核对两篇关于 Mindraft 的记录及理由，双向跳转到对应段落，并验证生成文件移动后定位仍有效。无需刷新时再次分析零次关联模型调用。原 vault 与复制的原笔记校验和一致。见[真实 vault 桌面关联与脱敏理由](screenshots/phase-5a-related-notes/real-vault-related-note-desktop.png)。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 99 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-related-browser-final` 验证窄屏链接、键盘跳转及无匹配状态。见[窄屏相关笔记](screenshots/phase-5a-related-notes/related-notes-mobile.png)和[同主题但无直接关联](screenshots/phase-5a-related-notes/related-notes-empty-mobile.png)。`.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 与 `--notes 5000 --single-file` 均验证初次匹配、缓存复用、增量分析及重试恢复。

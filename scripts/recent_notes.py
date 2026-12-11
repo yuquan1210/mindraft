@@ -94,7 +94,7 @@ def _valid_metadata(note) -> bool:
     )
 
 
-def _index_notes(ai_notes_dir: Path, index_path: Path, *, read_only: bool) -> dict:
+def index_note_documents(ai_notes_dir: Path, index_path: Path, *, read_only: bool) -> dict:
     previous = _load_index(index_path)
     indexed = {}
     notes = {}
@@ -160,12 +160,12 @@ def _recent_notes(memory: dict, ai_notes_dir: Path, indexed: dict) -> dict:
 
 
 def build_recent_notes(memory: dict, ai_notes_dir: Path, index_path: Path, *, dry_run: bool = False) -> dict:
-    indexed = _index_notes(ai_notes_dir, index_path, read_only=dry_run)
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=dry_run)
     return _recent_notes(memory, ai_notes_dir, indexed)
 
 
 def build_note_projections(memory: dict, ai_notes_dir: Path, index_path: Path, *, dry_run: bool = False):
-    indexed = _index_notes(ai_notes_dir, index_path, read_only=dry_run)
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=dry_run)
     counts = dict.fromkeys(DOMAINS, 0)
     for path, (_, entries) in indexed.items():
         if entries and "section_id" in entries[0]:
@@ -176,7 +176,7 @@ def build_note_projections(memory: dict, ai_notes_dir: Path, index_path: Path, *
     return _recent_notes(memory, ai_notes_dir, indexed), counts
 
 
-def _journal_date(filename: str) -> str | None:
+def journal_date(filename: str) -> str | None:
     match = JOURNAL_DATE.match(Path(filename).stem)
     if match:
         try:
@@ -192,19 +192,19 @@ def build_note_catalog(memory: dict, ai_notes_dir: Path, index_path: Path) -> di
         for index, name in enumerate(memory.get("meta", {}).get("processed_notes", []))
     }
     entries = []
-    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=True)
     for path, mtime, metadata in _indexed_fragments(indexed):
         source = metadata["source"]
         filename = Path(source).name
-        journal_date = _journal_date(filename)
+        recorded_date = journal_date(filename)
         processed_at = metadata["processed_at"] or datetime.fromtimestamp(mtime).isoformat()
-        order = (journal_date or "", processed_order.get(source, -1), processed_at, metadata["part"])
+        order = (recorded_date or "", processed_order.get(source, -1), processed_at, metadata["part"])
         entry = {
             "title": metadata["title"] or filename,
             "category": metadata["category"],
             "subcategory": metadata["subcategory"],
             "summary": metadata["summary"],
-            "journal_date": journal_date,
+            "journal_date": recorded_date,
             "path": (Path("ai_notes") / path).as_posix(),
         }
         if "section_id" in metadata:
@@ -214,16 +214,29 @@ def build_note_catalog(memory: dict, ai_notes_dir: Path, index_path: Path) -> di
     return {"notes": [note for _, note in entries]}
 
 
-def find_section_document(ai_notes_dir: Path, index_path: Path, section_id: str):
-    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
-    match = [(path, entries) for path, (_, entries) in indexed.items()
-             if any(entry.get("section_id") == section_id for entry in entries)]
+def unique_sections(indexed: dict) -> dict:
+    sections = {}
+    duplicates = set()
+    for path, _, entry in _indexed_fragments(indexed):
+        if section_id := entry.get("section_id"):
+            if section_id in sections:
+                duplicates.add(section_id)
+            sections[section_id] = (path, entry)
     # A copied document can duplicate an ID. Avoid resolving to arbitrary content.
-    return match[0] if len(match) == 1 else None
+    return {section_id: record for section_id, record in sections.items() if section_id not in duplicates}
+
+
+def find_section_document(ai_notes_dir: Path, index_path: Path, section_id: str):
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=True)
+    match = unique_sections(indexed).get(section_id)
+    if match:
+        path, _ = match
+        return path, indexed[path][1]
+    return None
 
 
 def find_source_section_note(ai_notes_dir: Path, index_path: Path, source: str) -> Path | None:
-    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=True)
     paths = {path for path, _, entry in _indexed_fragments(indexed) if entry["source"] == source}
     if len(paths) != 1:
         return None
