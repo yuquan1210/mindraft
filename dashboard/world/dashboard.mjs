@@ -37,7 +37,10 @@ export async function showWorld(fixture) {
             } else {
                 renderer.resume();
             }
-            button.textContent = paused ? '播放' : '暂停';
+            const action = paused ? '播放' : '暂停';
+            button.dataset.icon = paused ? 'play' : 'pause';
+            button.setAttribute('aria-label', action);
+            button.title = action;
             status.textContent = `${sceneLabel}${paused ? '已暂停' : '循环播放中'}`;
         }
 

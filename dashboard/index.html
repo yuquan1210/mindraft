@@ -4,21 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mindraft Dashboard</title>
-    <link rel="stylesheet" href="world/stage.css">
-    <link rel="stylesheet" href="style.css">
+    <script src="theme.js?v=20261211"></script>
+    <link rel="stylesheet" href="world/stage.css?v=20261211">
+    <link rel="stylesheet" href="style.css?v=20261211">
 </head>
 <body>
     <a class="skip-link" href="#main-content">跳到主要内容</a>
     <header class="site-header">
         <div class="page-width site-header-inner">
-            <a class="wordmark" href="#main-content"><span id="dashboard-title">Mindraft</span><span class="wordmark-mark" id="wordmark-mark" aria-hidden="true">.</span></a>
+            <a class="wordmark" href="./"><span id="dashboard-title">Mindraft</span><span class="wordmark-mark" id="wordmark-mark" aria-hidden="true">.</span></a>
             <nav aria-label="页面导航">
-                <a href="#main-content">概览</a>
-                <a href="#domain-summaries" id="domains-link" hidden>五域观察</a>
-                <a href="#memory-archive">记忆档案</a>
-                <a href="#note-browser">分类笔记</a>
+                <a href="./" aria-current="page">概览</a>
+                <a href="notes.html">分类笔记</a>
             </nav>
-            <time id="journal-date" class="journal-date" hidden></time>
+            <button class="icon-button" data-theme-toggle type="button" hidden></button>
         </div>
     </header>
 
@@ -39,7 +38,7 @@
                         <p id="world-source" class="room-example">离线示例</p>
                         <p id="world-description" class="room-description">在窗边写几行笔记，再泡一杯茶。</p>
                     </div>
-                    <button id="world-playback" type="button" aria-controls="world-room" hidden>暂停</button>
+                    <button id="world-playback" class="icon-button" type="button" aria-controls="world-room" hidden></button>
                     <p id="world-status" class="room-status" role="status">正在加载场景…</p>
                 </footer>
             </section>
@@ -85,17 +84,7 @@
                 </section>
             </div>
         </div>
-        <section id="note-browser" class="note-browser" aria-labelledby="note-browser-heading">
-            <h2 id="note-browser-heading">分类笔记</h2>
-            <div id="note-filters" class="note-filters" hidden>
-                <label>领域 <select id="note-domain"></select></label>
-                <label>子类 <select id="note-subcategory"></select></label>
-            </div>
-            <p id="note-browser-status" class="note-meta" role="status">正在加载分类笔记…</p>
-            <ol id="note-browser-list" class="note-browser-list"></ol>
-            <button id="note-browser-more" class="note-browser-more" type="button" hidden>显示更多笔记</button>
-        </section>
     </main>
-    <script src="app.js"></script>
+    <script type="module" src="app.js?v=20261211"></script>
 </body>
 </html>

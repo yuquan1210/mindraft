@@ -14,6 +14,8 @@ from scripts import analyze, process_notes, scene, utils
 from scripts.llm.base import BaseLLM
 from scripts.memory import archive_entry, sync_original_order
 from scripts.memory_state import create_initial_memory, DOMAINS, load_memory
+from scripts.note_sections import SECTION_ROUTE, write_section_note
+from scripts.recent_notes import build_note_catalog, find_section_document
 
 TEMPLATES = Path(__file__).parent / "everyday-mixed" / "raw_notes"
 SUBCATEGORIES = dict(zip(DOMAINS, ("daily", "daily", "reflection", "recovery", "reflection")))
@@ -21,7 +23,7 @@ BATCH = [f"pending-{number:02}.md" for number in range(1, 11)]
 INTERRUPTED = BATCH[len(BATCH) // 2]
 
 
-def seed_vault(vault, count):
+def seed_vault(vault, count, *, single_file=False):
     raw = vault / "raw_notes"
     raw.mkdir(parents=True)
     samples = [path.read_text(encoding="utf-8") for path in sorted(TEMPLATES.glob("*.md"))]
@@ -48,7 +50,10 @@ def seed_vault(vault, count):
                     "tags": ["field-notes"],
                 })
             clock.now.return_value = recorded
-            process_notes.write_ai_notes(vault, name, fragments)
+            if single_file and number % 2 == 0:
+                write_section_note(vault, name, fragments)
+            else:
+                process_notes.write_ai_notes(vault, name, fragments)
             process_notes.update_tag_candidates(memory, ["field-notes"])
             meta["processed_notes"].append(name)
             meta["version"] = number
@@ -83,19 +88,20 @@ def note_response(name):
     }
 
 
-def exercise(root, size):
+def exercise(root, size, *, single_file=False):
     dashboard = root / "dashboard"
     dashboard.mkdir()
     for part in ("assets", "fixtures", "world"):
         (dashboard / part).symlink_to(scene.DASHBOARD_DIR / part, target_is_directory=True)
     data = dashboard / "data"
     vault = root / "vault"
-    seeded, fragments = seed_vault(vault, size)
+    seeded, fragments = seed_vault(vault, size, single_file=single_file)
     initial_notes = seeded["meta"]["processed_notes"]
     initial_history = seeded["history_archive"]
     print(f"Seeded {size:,} raw notes, {fragments:,} fragments, {len(initial_history):,} archive entries")
 
-    config = {**utils.load_config(), "notes_vault_path": str(vault)}
+    config = {**utils.load_config(), "notes_vault_path": str(vault),
+              "ai_note_layout": "single_file" if single_file else "split"}
     processor = Mock(spec=BaseLLM)
     summary = Mock(spec=BaseLLM)
     director = Mock(spec=BaseLLM)
@@ -172,7 +178,19 @@ def exercise(root, size):
         assert sum(stats["category_counts"].values()) == fragments + len(BATCH)
         recent = json.loads((data / "recent_notes.json").read_text(encoding="utf-8"))["notes"]
         assert [entry["filename"] for entry in recent] == [INTERRUPTED, *reversed(completed)]
-        assert all((vault / entry["path"]).is_file() for entry in recent)
+        if single_file:
+            ai_notes = vault / "ai_notes"
+            index = utils.get_ai_note_index_path(config)
+            catalog = build_note_catalog(finished, ai_notes, index)["notes"]
+            assert len(catalog) == fragments + len(BATCH)
+            for entry in recent:
+                route, _, section_id = entry["path"].partition("#")
+                assert route == SECTION_ROUTE + section_id
+            path, entries = find_section_document(ai_notes, index, section_id)
+            assert path == Path("by-source") / recent[-1]["filename"]
+            assert entries[0]["section_id"] == section_id
+        else:
+            assert all((vault / entry["path"]).is_file() for entry in recent)
 
         scene_snapshot = scene_path.read_bytes()
         analyze_once("Unchanged vault after the batch")
@@ -186,11 +204,12 @@ def exercise(root, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--notes", type=int, default=1000, help="number of already processed notes")
+    parser.add_argument("--single-file", action="store_true", help="seed both layouts and process new notes into single files")
     args = parser.parse_args()
     if args.notes < 1:
         parser.error("--notes must be positive")
     with TemporaryDirectory(prefix="mindraft-vault-scale-") as temp:
-        exercise(Path(temp), args.notes)
+        exercise(Path(temp), args.notes, single_file=args.single_file)
 
 
 if __name__ == "__main__":

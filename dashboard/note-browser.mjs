@@ -1,3 +1,5 @@
+import {domainLabels, domains, fetchJson, formatNoteTitle, showDashboardTitle} from './shared.mjs';
+
 const PAGE_SIZE = 12;
 
 function generatedNoteHref(path) {
@@ -14,15 +16,15 @@ function setOptions(select, allLabel, values) {
     }
 }
 
-function makeNoteRow(note, domainLabel, formatTitle) {
+function makeNoteRow(note) {
     const row = document.createElement('li');
     const details = document.createElement('details');
     const heading = document.createElement('summary');
     const title = document.createElement('strong');
-    title.textContent = formatTitle(note);
+    title.textContent = formatNoteTitle(note);
     const meta = document.createElement('span');
     meta.className = 'note-meta';
-    const category = [domainLabel, note.subcategory].filter(Boolean).join(' / ');
+    const category = [domainLabels[note.category], note.subcategory].filter(Boolean).join(' / ');
     meta.append(category);
     if (note.journal_date) {
         const time = document.createElement('time');
@@ -43,7 +45,7 @@ function makeNoteRow(note, domainLabel, formatTitle) {
     openNote.href = note.href;
     openNote.target = '_blank';
     openNote.rel = 'noopener';
-    openNote.textContent = '打开生成笔记';
+    openNote.textContent = note.sectionUrl ? '打开分类段落' : '打开生成笔记';
     details.append(heading, content, openNote);
     row.append(details);
 
@@ -54,11 +56,13 @@ function makeNoteRow(note, domainLabel, formatTitle) {
         loading = true;
         content.textContent = '正在读取笔记…';
         try {
-            const response = await fetch(note.href, {signal: AbortSignal.timeout(10_000)});
+            const response = await fetch(note.sectionUrl ? `${note.sectionUrl}?body=1` : note.href,
+                {signal: AbortSignal.timeout(10_000)});
             if (!response.ok) throw new Error('Generated note could not be read');
             const markdown = await response.text();
-            content.textContent = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)(?:\r?\n)*/, '')
-                || '这篇笔记没有正文。';
+            const body = note.sectionUrl ? markdown
+                : markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)(?:\r?\n)*/, '');
+            content.textContent = body || '这篇笔记没有正文。';
             loaded = true;
         } catch {
             content.textContent = '无法读取正文。关闭并重新展开可重试。';
@@ -69,12 +73,17 @@ function makeNoteRow(note, domainLabel, formatTitle) {
     return row;
 }
 
-export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, fetchJson}) {
+async function showNoteBrowser() {
     const status = document.getElementById('note-browser-status');
     const data = await fetchJson('/note-catalog.json', {signal: AbortSignal.timeout(15_000)});
     const notes = data.notes
         .filter(note => domains.includes(note?.category))
-        .map(note => ({...note, href: generatedNoteHref(note.path)}))
+        .map(note => {
+            const sectionId = note.section_id;
+            const sectionUrl = typeof sectionId === 'string' && /^section-[0-9a-f]{32}-[1-5]$/.test(sectionId)
+                ? `/note-sections/${sectionId}` : null;
+            return {...note, sectionUrl, href: sectionUrl ? `${sectionUrl}#${sectionId}` : generatedNoteHref(note.path)};
+        })
         .filter(note => note.href);
     if (!notes.length) {
         status.textContent = '还没有可浏览的生成笔记。';
@@ -90,7 +99,7 @@ export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, f
     function showMore() {
         const start = list.children.length;
         for (const note of matching.slice(start, start + PAGE_SIZE)) {
-            list.append(makeNoteRow(note, domainLabels[note.category], formatNoteTitle));
+            list.append(makeNoteRow(note));
         }
         const shown = list.children.length;
         more.hidden = shown >= matching.length;
@@ -129,3 +138,20 @@ export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, f
     updateSubcategories();
     document.getElementById('note-filters').hidden = false;
 }
+
+async function loadPageTitle() {
+    const runtime = await fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)}).catch(() => null);
+    const config = runtime?.dashboard_title ? runtime : await fetchJson('data/config.json', {
+        signal: AbortSignal.timeout(5000),
+    }).catch(() => null);
+    if (typeof config?.dashboard_title === 'string' && config.dashboard_title) {
+        showDashboardTitle(config.dashboard_title);
+        document.title = `分类笔记 · ${config.dashboard_title}`;
+    }
+}
+
+loadPageTitle();
+showNoteBrowser().catch(error => {
+    document.getElementById('note-browser-status').textContent = '分类笔记暂时无法加载。';
+    console.warn('Mindraft note browser is unavailable', error);
+});

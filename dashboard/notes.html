@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分类笔记 · Mindraft</title>
+    <script src="theme.js?v=20261211"></script>
+    <link rel="stylesheet" href="style.css?v=20261211">
+</head>
+<body>
+    <a class="skip-link" href="#note-browser">跳到主要内容</a>
+    <header class="site-header">
+        <div class="page-width site-header-inner">
+            <a class="wordmark" href="./"><span id="dashboard-title">Mindraft</span><span class="wordmark-mark" id="wordmark-mark" aria-hidden="true">.</span></a>
+            <nav aria-label="页面导航">
+                <a href="./">概览</a>
+                <a href="notes.html" aria-current="page">分类笔记</a>
+            </nav>
+            <button class="icon-button" data-theme-toggle type="button" hidden></button>
+        </div>
+    </header>
+
+    <main id="note-browser" class="page-width journal note-browser">
+        <header class="journal-heading"><h1>分类笔记</h1></header>
+        <div id="note-filters" class="note-filters" hidden>
+            <label>领域 <select id="note-domain"></select></label>
+            <label>子类 <select id="note-subcategory"></select></label>
+        </div>
+        <p id="note-browser-status" class="note-meta" role="status">正在加载分类笔记…</p>
+        <ol id="note-browser-list" class="note-browser-list"></ol>
+        <button id="note-browser-more" class="icon-button note-browser-more" type="button"
+            data-icon="more" aria-label="显示更多笔记" title="显示更多笔记" aria-controls="note-browser-list" hidden></button>
+    </main>
+    <script type="module" src="note-browser.mjs?v=20261211"></script>
+</body>
+</html>

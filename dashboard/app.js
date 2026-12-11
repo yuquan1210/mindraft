@@ -1,38 +1,17 @@
-(async function () {
-    const titleEl = document.getElementById('dashboard-title');
-    const wordmarkMark = document.getElementById('wordmark-mark');
+import {domainLabels, domains, fetchJson, formatNoteTitle, showDashboardTitle} from './shared.mjs';
+
+async function showDashboard() {
     const updatedEl = document.getElementById('last-updated');
-    const journalDate = document.getElementById('journal-date');
     const emptyState = document.getElementById('empty-state');
     const fallbackBanner = document.getElementById('fallback-banner');
     const dailyInsightSection = document.getElementById('daily-insight-section');
     const dailyInsightText = document.getElementById('daily-insight-text');
     const domainSection = document.getElementById('domain-summaries');
     const domainList = document.getElementById('domain-list');
-    const domainsLink = document.getElementById('domains-link');
     const activeTagsSection = document.getElementById('active-tags-section');
     const activeTagsList = document.getElementById('active-tags-list');
     const recentNotesSection = document.getElementById('recent-notes-section');
     const recentNotesList = document.getElementById('recent-notes-list');
-
-    const domains = ['work', 'life', 'growth', 'wellbeing', 'identity'];
-    const domainLabels = {
-        work: '工作',
-        life: '生活',
-        growth: '成长',
-        wellbeing: '身心',
-        identity: '自我',
-    };
-
-    async function fetchJson(path, options) {
-        const res = await fetch(path + '?t=' + Date.now(), options);
-        if (!res.ok) {
-            const error = new Error(`${path} ${res.status}`);
-            error.status = res.status;
-            throw error;
-        }
-        return res.json();
-    }
 
     function formatDateTime(isoString) {
         if (!isoString) return '未知';
@@ -57,38 +36,15 @@
             updatedEl.textContent = '数据更新于 ' + isoString;
             return;
         }
-        journalDate.dateTime = date.toISOString();
-        journalDate.textContent = date.toLocaleDateString('zh-CN', {
-            year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
-        });
-        journalDate.hidden = false;
         updatedEl.textContent = '更新于 ' + date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
     }
-
-    function showTitle(title) {
-        titleEl.textContent = title;
-        wordmarkMark.hidden = title !== 'Mindraft';
-    }
-
-    function formatNoteTitle(note) {
-        const title = note.title || note.filename || '未命名笔记';
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(title) || !/[a-z]/.test(title)) return title;
-        return title.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
-    }
-
-    import('./note-browser.mjs')
-        .then(({showNoteBrowser}) => showNoteBrowser({domains, domainLabels, formatNoteTitle, fetchJson}))
-        .catch(error => {
-            document.getElementById('note-browser-status').textContent = '分类笔记暂时无法加载。';
-            console.warn('Mindraft note browser is unavailable', error);
-        });
 
     let runtimeTitle;
     fetchJson('runtime-config.json', {signal: AbortSignal.timeout(5000)})
         .then(runtime => {
             if (typeof runtime?.dashboard_title === 'string' && runtime.dashboard_title) {
                 runtimeTitle = runtime.dashboard_title;
-                showTitle(runtimeTitle);
+                showDashboardTitle(runtimeTitle);
             }
             const world = runtime?.pixel_world;
             if (world?.enabled === true && world.renderer === 'pixel_world') {
@@ -99,7 +55,7 @@
 
     try {
         const config = await fetchJson('data/config.json');
-        showTitle(runtimeTitle || config.dashboard_title || 'Mindraft');
+        showDashboardTitle(runtimeTitle || config.dashboard_title || 'Mindraft');
 
         let summaries, stats, recentNotes;
         try {
@@ -175,9 +131,7 @@
                     row.append(label, summary);
                     domainList.appendChild(row);
                 }
-                const hasObservations = domainList.childElementCount > 0;
-                domainSection.hidden = !hasObservations;
-                domainsLink.hidden = !hasObservations;
+                domainSection.hidden = domainList.childElementCount === 0;
             }
         }
 
@@ -213,7 +167,16 @@
     } catch (err) {
         if (err.status !== 404) console.error(err);
         emptyState.hidden = false;
-        showTitle(runtimeTitle || 'Mindraft');
+        showDashboardTitle(runtimeTitle || 'Mindraft');
         updatedEl.textContent = err.status === 404 ? '' : '无法加载分析数据。';
     }
-})();
+}
+
+function redirectOldNotesLink() {
+    if (window.location.hash !== '#note-browser') return false;
+    window.location.replace('notes.html');
+    return true;
+}
+
+window.addEventListener('hashchange', redirectOldNotesLink);
+if (!redirectOldNotesLink()) showDashboard();

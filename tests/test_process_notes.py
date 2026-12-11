@@ -4,11 +4,13 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from scripts.process_notes import process_new_notes
+from scripts.recent_notes import build_note_catalog, build_recent_notes
+from scripts.utils import get_ai_note_index_path, get_memory_path, safe_write_json
 
 
 class FakeLLM:
@@ -68,6 +70,7 @@ MULTI_DOMAIN_FAKE_RESPONSE = {
 def _make_config(vault_path: Path) -> dict:
     return {
         "notes_vault_path": str(vault_path),
+        "ai_note_layout": "split",
         "llm_provider": "kimi",
         "llm_model": "moonshot-v1-32k",
         "api_keys": {"kimi": "fake-key"},
@@ -164,6 +167,81 @@ def test_split_note_writes_multiple_ai_notes():
         # 所有小笔记的 tags 都计入候选
         assert memory["tag_candidates"]["sprint"]["count"] == 1
         assert memory["tag_candidates"]["running"]["count"] == 1
+
+
+def test_default_single_file_commits_once_and_does_not_reprocess_diary_edits(tmp_path):
+    config = _make_config(tmp_path)
+    del config["ai_note_layout"]
+    original = "Sprint planning in the morning, went for a run after work to unwind."
+    _write_raw_note(tmp_path, "2026-07-27.md", original)
+    _write_raw_note(tmp_path, "draft.md", "hi")
+    llm = Mock(wraps=FakeLLM(MULTI_DOMAIN_FAKE_RESPONSE))
+    output_dir = tmp_path / "ai_notes"
+    index_path = get_ai_note_index_path(config)
+    with patch("scripts.process_notes.get_llm", return_value=llm):
+        process_new_notes(config, dry_run=True)
+        assert not output_dir.exists()
+        assert not get_memory_path(config).exists()
+        llm.chat_json.reset_mock()
+        memory = process_new_notes(config)
+        original_path, = output_dir.rglob("*.md")
+        contents = original_path.read_bytes()
+
+        entries = build_note_catalog(memory, output_dir, index_path)["notes"]
+        assert len(entries) == 2
+        assert {entry["category"] for entry in entries} == {"work", "wellbeing"}
+        assert {entry["source"] for entry in entries} == {"raw_notes/2026-07-27.md"}
+        assert len({entry["section_id"] for entry in entries}) == 2
+        assert len({entry["path"] for entry in entries}) == 1
+        recent = build_recent_notes(memory, output_dir, index_path)["notes"]
+        assert [note["path"].split("#")[1] for note in recent] == [entry["section_id"] for entry in entries]
+
+        _write_raw_note(tmp_path, "draft.md", "Draft now meets the minimum length with a meaningful sentence.")
+        _write_raw_note(tmp_path, "2026-07-27.md", original + " Added a note about hydrating after my run.")
+        rerun = process_new_notes(config)
+
+    llm.chat_json.assert_called_once()
+    assert rerun == memory
+    assert rerun["tag_candidates"]["sprint"]["count"] == 1
+    assert rerun["active_memory"]["wellbeing"]["recovery_activities"] == ["夜跑"]
+    assert list(output_dir.rglob("*.md")) == [original_path]
+    assert original_path.read_bytes() == contents
+
+
+def test_single_file_trial_retries_a_failed_checkpoint(tmp_path):
+    config = {**_make_config(tmp_path), "ai_note_layout": "single_file"}
+    _write_raw_note(tmp_path, "source.md", "Sprint planning in the morning, went for a run after work to unwind.")
+    memory_path = get_memory_path(config)
+    original_writer = safe_write_json
+
+    def fail_checkpoint(path, data):
+        if Path(path) == memory_path and "source.md" in data["meta"]["processed_notes"]:
+            raise OSError("injected checkpoint failure")
+        original_writer(path, data)
+
+    llm = FakeLLM(MULTI_DOMAIN_FAKE_RESPONSE)
+    with patch("scripts.process_notes.get_llm", return_value=llm):
+        with patch("scripts.process_notes.safe_write_json", side_effect=fail_checkpoint):
+            failed = process_new_notes(config)
+        assert list((tmp_path / "ai_notes").rglob("*.md")) == []
+        assert "source.md" not in failed["meta"]["processed_notes"]
+        recovered = process_new_notes(config)
+    assert len(list((tmp_path / "ai_notes").rglob("*.md"))) == 1
+    assert recovered["meta"]["processed_notes"] == ["source.md"]
+    assert recovered["tag_candidates"]["sprint"]["count"] == 1
+
+
+def test_single_file_trial_preserves_raw_note_when_output_directory_is_a_symlink(tmp_path):
+    config = {**_make_config(tmp_path), "ai_note_layout": "single_file"}
+    original = "Sprint planning in the morning, went for a run after work to unwind."
+    _write_raw_note(tmp_path, "source.md", original)
+    output = tmp_path / "ai_notes"
+    output.mkdir()
+    (output / "by-source").symlink_to(tmp_path / "raw_notes", target_is_directory=True)
+    with patch("scripts.process_notes.get_llm", return_value=FakeLLM(MULTI_DOMAIN_FAKE_RESPONSE)):
+        memory = process_new_notes(config)
+    assert (tmp_path / "raw_notes" / "source.md").read_text(encoding="utf-8") == original
+    assert "source.md" not in memory["meta"]["processed_notes"]
 
 
 def test_out_of_vocabulary_subcategory_accepted_with_warning(caplog):
