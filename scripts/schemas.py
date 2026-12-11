@@ -137,6 +137,9 @@ MEMORY_STATE_SCHEMA = {
     "properties": {
         "meta": {"type": "object", "properties": {
             "processed_notes": {"type": "array", "items": {"type": "string"}},
+            "skipped_note_hashes": {"type": "object", "additionalProperties": {
+                "type": "string", "pattern": "^[0-9a-f]{64}$",
+            }},
             "version": {"type": "integer", "minimum": 0},
             "last_updated": {"type": "string"},
             "weekly_checkpoint": {"type": "string"},

@@ -3,13 +3,17 @@ import os
 import re
 import sys
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from scripts.process_notes import process_new_notes
-from scripts.recent_notes import build_note_catalog, build_recent_notes
+from scripts.note_sections import read_note_frontmatter, read_section_bodies
+from scripts.process_notes import NoteRefreshError, process_new_notes, refresh_note
+from scripts.recent_notes import build_note_catalog, build_recent_notes, find_section_document
 from scripts.utils import get_ai_note_index_path, get_memory_path, safe_write_json
 
 
@@ -169,7 +173,7 @@ def test_split_note_writes_multiple_ai_notes():
         assert memory["tag_candidates"]["running"]["count"] == 1
 
 
-def test_default_single_file_commits_once_and_does_not_reprocess_diary_edits(tmp_path):
+def test_default_single_file_retries_completed_drafts_but_not_processed_edits(tmp_path):
     config = _make_config(tmp_path)
     del config["ai_note_layout"]
     original = "Sprint planning in the morning, went for a run after work to unwind."
@@ -196,16 +200,92 @@ def test_default_single_file_commits_once_and_does_not_reprocess_diary_edits(tmp
         recent = build_recent_notes(memory, output_dir, index_path)["notes"]
         assert [note["path"].split("#")[1] for note in recent] == [entry["section_id"] for entry in entries]
 
+        assert "draft.md" in memory["meta"]["skipped_note_hashes"]
+        assert "draft.md" not in memory["meta"]["processed_notes"]
+        assert process_new_notes(config) == memory
+        llm.chat_json.assert_called_once()
+
         _write_raw_note(tmp_path, "draft.md", "Draft now meets the minimum length with a meaningful sentence.")
         _write_raw_note(tmp_path, "2026-07-27.md", original + " Added a note about hydrating after my run.")
         rerun = process_new_notes(config)
+        assert process_new_notes(config) == rerun
 
-    llm.chat_json.assert_called_once()
-    assert rerun == memory
-    assert rerun["tag_candidates"]["sprint"]["count"] == 1
+    assert llm.chat_json.call_count == 2
+    assert "draft.md" in llm.chat_json.call_args.kwargs["user"]
+    assert rerun["meta"]["processed_notes"] == ["2026-07-27.md", "draft.md"]
+    assert not rerun["meta"]["skipped_note_hashes"]
+    assert rerun["tag_candidates"]["sprint"]["count"] == 2
     assert rerun["active_memory"]["wellbeing"]["recovery_activities"] == ["夜跑"]
-    assert list(output_dir.rglob("*.md")) == [original_path]
+    assert {path.name for path in output_dir.rglob("*.md")} == {"2026-07-27.md", "draft.md"}
     assert original_path.read_bytes() == contents
+
+
+def test_refresh_keeps_memory_and_matching_section_links(tmp_path):
+    config = {**_make_config(tmp_path), "ai_note_layout": "single_file"}
+    name = "2026-07-27.md"
+    original = "Sprint planning in the morning, went for a run after work to unwind."
+    _write_raw_note(tmp_path, name, original)
+    llm = Mock(wraps=FakeLLM(MULTI_DOMAIN_FAKE_RESPONSE))
+    with patch("scripts.process_notes.get_llm", return_value=llm):
+        process_new_notes(config)
+        memory_snapshot = get_memory_path(config).read_bytes()
+        ai_dir = tmp_path / "ai_notes"
+        document = (ai_dir / "by-source" / name).rename(ai_dir / "moved.md")
+        plan, exercise = read_note_frontmatter(document)["sections"]
+        unchanged = document.read_bytes()
+        refresh_note(config, name)
+        llm.chat_json.assert_called_once()
+        assert document.read_bytes() == unchanged
+
+        update = deepcopy(MULTI_DOMAIN_FAKE_RESPONSE)
+        update["notes"][0]["rewritten_content"] = "The sprint now includes a documented handoff."
+        update["notes"][0]["tags"].append("handoff")
+        update["notes"].reverse()
+        update["memory_updates"][0]["value"] = "This should not be saved"
+        llm.chat_json.side_effect = [{}, {}, update]
+        _write_raw_note(tmp_path, name, original + " Added a documented handoff to the sprint.")
+        with pytest.raises(NoteRefreshError, match="刷新 .* 失败"):
+            refresh_note(config, name)
+        assert llm.chat_json.call_count == 3
+        assert document.read_bytes() == unchanged
+
+        refresh_note(config, name)
+        refresh_note(config, name)
+        assert llm.chat_json.call_count == 4
+        assert "上一版生成段落" in llm.chat_json.call_args.kwargs["user"]
+        assert list(ai_dir.rglob("*.md")) == [document]
+        assert [section["id"] for section in read_note_frontmatter(document)["sections"]] == [
+            exercise["id"], plan["id"],
+        ]
+        assert "documented handoff" in read_section_bodies(document, {plan["id"], exercise["id"]})[plan["id"]]
+        assert get_memory_path(config).read_bytes() == memory_snapshot
+
+
+def test_refresh_never_reuses_removed_section_id_and_accepts_old_frontmatter(tmp_path):
+    config = {**_make_config(tmp_path), "ai_note_layout": "single_file"}
+    name = "source.md"
+    _write_raw_note(tmp_path, name, "A journal entry with two distinct topics and enough detail to classify.")
+    llm = Mock(wraps=FakeLLM(MULTI_DOMAIN_FAKE_RESPONSE))
+    with patch("scripts.process_notes.get_llm", return_value=llm):
+        process_new_notes(config)
+        ai_dir = tmp_path / "ai_notes"
+        document = ai_dir / "by-source" / name
+        document.write_text(re.sub(r"^source_hash: .*\n", "", document.read_text(), flags=re.MULTILINE))
+        initial_ids = {section["id"] for section in read_note_frontmatter(document)["sections"]}
+        llm.chat_json.side_effect = [DEFAULT_FAKE_RESPONSE, MULTI_DOMAIN_FAKE_RESPONSE, DEFAULT_FAKE_RESPONSE]
+        refresh_note(config, name)
+        _write_raw_note(tmp_path, name, "A revised journal entry that restores both topics after removing them temporarily.")
+        refresh_note(config, name)
+        _write_raw_note(tmp_path, name, "A new revision that again replaces the earlier topics with a different one.")
+        refresh_note(config, name)
+
+    current = read_note_frontmatter(document)
+    assert current["last_section_number"] == 6
+    assert initial_ids.isdisjoint(section["id"] for section in current["sections"])
+    for section_id in initial_ids:
+        assert find_section_document(ai_dir, get_ai_note_index_path(config), section_id) is None
+    for section in current["sections"]:
+        assert find_section_document(ai_dir, get_ai_note_index_path(config), section["id"])[0] == Path("by-source/source.md")
 
 
 def test_single_file_trial_retries_a_failed_checkpoint(tmp_path):
@@ -289,7 +369,7 @@ def test_dry_run_does_not_write_files():
         assert not (vault / ".mindraft" / "memory.json").exists()
 
 
-def test_skipped_note_marked_processed():
+def test_skipped_note_recorded_as_draft():
     with tempfile.TemporaryDirectory() as tmp:
         vault = Path(tmp)
         config = _make_config(vault)
@@ -301,7 +381,8 @@ def test_skipped_note_marked_processed():
 
         memory_path = vault / ".mindraft" / "memory.json"
         memory = json.loads(memory_path.read_text(encoding="utf-8"))
-        assert "short.md" in memory["meta"]["processed_notes"]
+        assert "short.md" in memory["meta"]["skipped_note_hashes"]
+        assert "short.md" not in memory["meta"]["processed_notes"]
         assert not (vault / "ai_notes").exists()
 
 
@@ -360,7 +441,7 @@ if __name__ == "__main__":
     test_split_note_writes_multiple_ai_notes()
     # test_out_of_vocabulary_subcategory_accepted_with_warning 依赖 pytest caplog，仅经 pytest 运行
     test_dry_run_does_not_write_files()
-    test_skipped_note_marked_processed()
+    test_skipped_note_recorded_as_draft()
     test_failed_note_not_marked_processed_and_retries()
     test_transient_failure_recovers_on_retry()
     print("\n所有 process_notes 测试通过。")

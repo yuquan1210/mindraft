@@ -95,6 +95,10 @@ active_memory._condensed 是较早观察，只供参考，不允许对该路径�
 - 只输出上述 JSON 对象，禁止输出任何额外文字或 markdown 代码块包裹
 - 字符串值内的换行必须写成 \\n 转义序列，禁止原始换行符、制表符等控制字符"""
 
+NOTE_REFRESH_INSTRUCTIONS = """这次只刷新笔记正文和分类。请以当前原文为准，覆盖新增内容。
+如果某个段落仍是上一版的同一主题，沿用其标题与分类，以保留链接。主题已消失则去掉该段落，新主题使用新标题。
+memory_updates 返回空数组。"""
+
 COMPRESSOR_ROLE = """你是 Mindraft 记忆浓缩助手。根据输入 target_tokens 尽量精简较早观察。
 保留主要模式、重要变化与矛盾，不编造。历史原文已完整归档。
 只返回 JSON 对象，work/life/growth/wellbeing/identity 五个键，值为中文浓缩字符串，无信息则空串。"""

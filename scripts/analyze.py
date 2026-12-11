@@ -22,6 +22,25 @@ FALLBACK_DAILY_INSIGHT = "今日洞察生成失败，请稍后重试。"
 DASHBOARD_DATA_DIR = Path(__file__).parent.parent / "dashboard" / "data"
 
 
+def _note_data(config: dict, memory: dict, *, dry_run: bool = False) -> dict:
+    ai_notes_dir = Path(config["notes_vault_path"]).expanduser() / "ai_notes"
+    recent_notes, category_counts = build_note_projections(
+        memory, ai_notes_dir, get_ai_note_index_path(config), dry_run=dry_run
+    )
+    stats = {
+        "generated_at": datetime.now().isoformat(),
+        "total_notes": len(memory.get("meta", {}).get("processed_notes", [])),
+        "category_counts": category_counts,
+    }
+    return {"stats": stats, "recent_notes": recent_notes}
+
+
+def export_note_data(config: dict, memory: dict):
+    """Update the note projections after refreshing one entry."""
+    for name, data in _note_data(config, memory).items():
+        safe_write_json(DASHBOARD_DATA_DIR / f"{name}.json", data)
+
+
 def generate_dashboard_data(config: dict, dry_run: bool = False, memory=None):
     """
     生成 Dashboard 所需数据并写入 mindraft/dashboard/data/。
@@ -33,25 +52,14 @@ def generate_dashboard_data(config: dict, dry_run: bool = False, memory=None):
         config: 加载后的 config.yml 配置。
         dry_run: 为 True 时调用 LLM 但不写入文件。
     """
-    vault = Path(config["notes_vault_path"]).expanduser()
     dashboard_data_dir = DASHBOARD_DATA_DIR
 
     if memory is None:
         memory = _load_memory(get_memory_path(config))
     maybe_generate_weekly_snapshot(memory, config, dry_run)
-    ai_notes_dir = vault / "ai_notes"
-
     memory_hash = _memory_hash(memory)
     cached = not dry_run and _dashboard_up_to_date(dashboard_data_dir, memory_hash)
-
-    recent_notes, category_counts = build_note_projections(
-        memory, ai_notes_dir, get_ai_note_index_path(config), dry_run=dry_run
-    )
-    stats = {
-        "generated_at": datetime.now().isoformat(),
-        "total_notes": len(memory.get("meta", {}).get("processed_notes", [])),
-        "category_counts": category_counts,
-    }
+    note_data = _note_data(config, memory, dry_run=dry_run)
 
     # 调用 LLM 生成 summaries
     if cached:
@@ -81,16 +89,16 @@ def generate_dashboard_data(config: dict, dry_run: bool = False, memory=None):
 
     if dry_run:
         logger.info("[DRY-RUN] analyze 阶段完成，不写入 dashboard 数据文件")
-        logger.debug(f"[DRY-RUN] stats={json.dumps(stats, ensure_ascii=False)}")
-        logger.debug(f"[DRY-RUN] recent_notes count={len(recent_notes.get('notes', []))}")
+        logger.debug(f"[DRY-RUN] stats={json.dumps(note_data['stats'], ensure_ascii=False)}")
+        logger.debug(f"[DRY-RUN] recent_notes count={len(note_data['recent_notes']['notes'])}")
         logger.debug(f"[DRY-RUN] summaries fallback={summaries.get('fallback')}")
         return
 
     dashboard_data_dir.mkdir(parents=True, exist_ok=True)
 
     safe_write_json(str(dashboard_data_dir / "summaries.json"), summaries)
-    safe_write_json(str(dashboard_data_dir / "stats.json"), stats)
-    safe_write_json(str(dashboard_data_dir / "recent_notes.json"), recent_notes)
+    for name, data in note_data.items():
+        safe_write_json(dashboard_data_dir / f"{name}.json", data)
     safe_write_json(str(dashboard_data_dir / "profile.json"), profile)
     safe_write_json(str(dashboard_data_dir / "roadmap.json"), roadmap)
     safe_write_json(str(dashboard_data_dir / "config.json"), config_json)

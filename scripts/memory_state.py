@@ -12,6 +12,7 @@ def create_initial_memory() -> dict:
             "version": 0,
             "last_updated": "",
             "processed_notes": [],
+            "skipped_note_hashes": {},
             "active_memory_token_estimate": 0,
         },
         "active_memory": {

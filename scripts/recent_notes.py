@@ -7,10 +7,8 @@ from datetime import date, datetime
 from pathlib import Path
 from stat import S_ISREG
 
-import yaml
-
 from scripts.memory_state import DOMAINS
-from scripts.note_sections import SECTION_ID, section_href
+from scripts.note_sections import SECTION_ID, read_note_frontmatter, section_href
 from scripts.utils import safe_write_json
 
 logger = logging.getLogger("mindraft")
@@ -32,22 +30,7 @@ def _load_index(path: Path) -> dict:
 
 
 def _read_metadata(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as note:
-        if note.readline() != "---\n":
-            return []
-        header = []
-        for line in note:
-            if line == "---\n":
-                break
-            header.append(line)
-        else:
-            return []
-    try:
-        data = yaml.safe_load("".join(header))
-    except yaml.YAMLError:
-        return []
-    if not isinstance(data, dict):
-        return []
+    data = read_note_frontmatter(path)
     source = data.get("source")
     if not isinstance(source, str) or not source:
         return []
@@ -237,3 +220,12 @@ def find_section_document(ai_notes_dir: Path, index_path: Path, section_id: str)
              if any(entry.get("section_id") == section_id for entry in entries)]
     # A copied document can duplicate an ID. Avoid resolving to arbitrary content.
     return match[0] if len(match) == 1 else None
+
+
+def find_source_section_note(ai_notes_dir: Path, index_path: Path, source: str) -> Path | None:
+    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
+    paths = {path for path, _, entry in _indexed_fragments(indexed) if entry["source"] == source}
+    if len(paths) != 1:
+        return None
+    path = paths.pop()
+    return ai_notes_dir / path if "section_id" in indexed[path][1][0] else None
