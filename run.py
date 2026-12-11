@@ -73,10 +73,12 @@ def main():
 
             from scripts.process_notes import process_new_notes
             from scripts.analyze import generate_dashboard_data
+            from scripts.related_notes import generate_related_notes
             from scripts.scene import generate_scene
 
             memory = process_new_notes(config, dry_run=args.dry_run)
             generate_dashboard_data(config, dry_run=args.dry_run, memory=memory)
+            generate_related_notes(config, dry_run=args.dry_run)
             generate_scene(config, memory, dry_run=args.dry_run)
             if args.dry_run:
                 logger.info("Dry-run 完成")

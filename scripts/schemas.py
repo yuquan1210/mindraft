@@ -65,6 +65,21 @@ PROCESS_NOTE_SCHEMA = {
     },
 }
 
+RELATED_NOTES_SCHEMA = {
+    "type": "object",
+    "required": ["links"],
+    "additionalProperties": False,
+    "properties": {"links": {"type": "array", "items": {
+        "type": "object",
+        "required": ["pair", "reason"],
+        "additionalProperties": False,
+        "properties": {
+            "pair": {"type": "integer", "minimum": 1},
+            "reason": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S"},
+        },
+    }}},
+}
+
 # Dashboard analyze 阶段 LLM 返回结构
 DASHBOARD_SUMMARY_SCHEMA = {
     "type": "object",

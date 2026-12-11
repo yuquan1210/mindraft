@@ -7,12 +7,14 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from scripts.note_sections import write_section_note
+from scripts.note_sections import read_note_frontmatter, section_href, write_section_note
 from scripts.process_notes import write_ai_notes
+from scripts.related_notes import generate_related_notes
 from scripts.serve import make_handler
 
 TIMESTAMP = "2026-11-30T20:00:00+08:00"
@@ -303,6 +305,48 @@ def check_single_file_note_browser(browser, output):
             page.close()
 
 
+def check_related_note_browser(browser, output):
+    with TemporaryDirectory() as vault:
+        def section(filename, title, text):
+            path = write_section_note(Path(vault), filename, [{
+                "category": "work/projects", "title": title, "summary": "工具借还登记表",
+                "rewritten_content": text,
+            }])
+            return section_href(read_note_frontmatter(path)["sections"][0]["id"])
+
+        first = section("2026-12-01.md", "拟定工具交接表", "在维修站试填工具交接表 ATLAS-37。")
+        second = section("2026-12-04.md", "工具交接表试用回顾", "根据 ATLAS-37 的试用反馈，给归还日期加了提醒。")
+        other = section("2026-12-05.md", "另一家店的工具登记", "参观了另一家店的工具架并了解其登记流程。")
+        reason = "沿着同一份维修站交接表，从试填推进到了归还提醒。"
+
+        def evaluate(system, user):
+            payload = json.loads(user)
+            return {"links": [{"pair": int(number), "reason": reason}
+                              for number, ids in payload["pairs"].items()
+                              if all("ATLAS-37" in payload["sections"][str(key)]["text"] for key in ids)]}
+
+        model = Mock()
+        model.chat_json.side_effect = evaluate
+        with patch("scripts.related_notes.get_llm", return_value=model):
+            generate_related_notes({"notes_vault_path": vault})
+
+        with sample_server(vault) as base_url:
+            page = browser.new_page(viewport={"width": 390, "height": 860}, color_scheme="dark")
+            page.goto(base_url + first)
+            related = page.get_by_role("complementary", name="相关笔记")
+            expect(related.locator("p")).to_have_text(reason)
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.screenshot(path=output / "related-notes-mobile.png", full_page=True)
+            related.get_by_role("link", name="工具交接表试用回顾").press("Enter")
+            expect(page).to_have_url(base_url + second)
+            expect(page.locator("section:target h2")).to_have_text("工具交接表试用回顾")
+            expect(related.get_by_role("link", name="拟定工具交接表")).to_have_attribute("href", first)
+            page.goto(base_url + other)
+            expect(related).to_have_count(0)
+            page.screenshot(path=output / "related-notes-empty-mobile.png", full_page=True)
+            page.close()
+
+
 def check_theme_switch(browser, base_url, output):
     context = browser.new_context(viewport={"width": 390, "height": 860}, color_scheme="light")
     overview = context.new_page()
@@ -570,6 +614,7 @@ def check_preview(base_url, output, channel=None, soak=False):
             page.close()
         check_note_browser(browser, base_url, output)
         check_single_file_note_browser(browser, output)
+        check_related_note_browser(browser, output)
         check_theme_switch(browser, base_url, output)
         check_dashboard_fallbacks(browser, base_url, output)
         check_generated_scene(browser, base_url, output)

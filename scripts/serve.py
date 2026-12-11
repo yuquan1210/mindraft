@@ -10,9 +10,10 @@ from time import time_ns
 from urllib.parse import quote, unquote, urlsplit
 
 from scripts.memory_state import load_memory
-from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies
-from scripts.recent_notes import build_note_catalog, find_section_document
-from scripts.utils import get_ai_note_index_path, get_memory_path, pixel_world_enabled
+from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies, section_href
+from scripts.recent_notes import build_note_catalog, index_note_documents, unique_sections
+from scripts.related_notes import related_sections
+from scripts.utils import get_ai_note_index_path, get_memory_path, get_relationships_path, pixel_world_enabled
 
 logger = logging.getLogger("mindraft")
 
@@ -81,12 +82,17 @@ def make_handler(config, dashboard_dir):
             return super().send_head()
 
         def _send_note_section(self, section_id, body_only):
-            document = (find_section_document(ai_notes_dir, note_index_path, section_id)
-                        if SECTION_ID.fullmatch(section_id) else None)
-            if document is None:
+            if not SECTION_ID.fullmatch(section_id):
                 self.send_error(404, "Generated section not found")
                 return None
-            path, entries = document
+            indexed = index_note_documents(ai_notes_dir, note_index_path, read_only=True)
+            documents = unique_sections(indexed)
+            match = documents.get(section_id)
+            if match is None:
+                self.send_error(404, "Generated section not found")
+                return None
+            path, _ = match
+            entries = indexed[path][1]
             try:
                 bodies = read_section_bodies(ai_notes_dir / path, {entry["section_id"] for entry in entries})
             except (OSError, ValueError):
@@ -100,6 +106,7 @@ def make_handler(config, dashboard_dir):
             entries = [entry for entry in entries if entry["section_id"] in bodies]
             filename = Path(entries[0]["source"]).stem
             title = escape(filename)
+            related = related_sections(get_relationships_path(config), ai_notes_dir, indexed, documents, path, bodies)
             sections = []
             links = []
             for entry in entries:
@@ -107,8 +114,16 @@ def make_handler(config, dashboard_dir):
                 heading = escape(entry["title"] or filename)
                 category = escape(f'{entry["category"]} / {entry["subcategory"]}')
                 links.append(f'<li><a href="#{anchor}">{heading}</a></li>')
+                related_links = []
+                for target, reason in related.get(anchor, [])[:5]:
+                    target_title = escape(target["title"] or Path(target["source"]).stem)
+                    href = section_href(target["section_id"])
+                    related_links.append(f'<li><a href="{href}">{target_title}</a><p>{escape(reason)}</p></li>')
+                related_html = (f'<aside class="related-notes" aria-labelledby="related-{anchor}">'
+                                f'<h3 id="related-{anchor}">相关笔记</h3><ul>{"".join(related_links)}</ul></aside>'
+                                if related_links else "")
                 sections.append(f'<section id="{anchor}"><h2>{heading}</h2>'
-                                f'<p>{category}</p><pre>{escape(bodies[anchor])}</pre></section>')
+                                f'<p>{category}</p><pre>{escape(bodies[anchor])}</pre>{related_html}</section>')
             markdown_url = quote(f"/ai_notes/{path.as_posix()}")
             page = f"""<!doctype html>
 <html lang="zh-CN">

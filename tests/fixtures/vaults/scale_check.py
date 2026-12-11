@@ -10,7 +10,7 @@ from time import perf_counter
 from unittest.mock import Mock, patch
 
 import run
-from scripts import analyze, process_notes, scene, utils
+from scripts import analyze, process_notes, related_notes, scene, utils
 from scripts.llm.base import BaseLLM
 from scripts.memory import archive_entry, sync_original_order
 from scripts.memory_state import create_initial_memory, DOMAINS, load_memory
@@ -49,6 +49,9 @@ def seed_vault(vault, count, *, single_file=False):
                     "rewritten_content": text,
                     "tags": ["field-notes"],
                 })
+            if single_file and number in (2, 4):
+                fragments[0].update(title=f"Atlas Tool Register Entry {number}",
+                                    summary="Atlas Tool Register handoff", rewritten_content="Continued ATLAS-37.")
             clock.now.return_value = recorded
             if single_file and number % 2 == 0:
                 write_section_note(vault, name, fragments)
@@ -105,6 +108,15 @@ def exercise(root, size, *, single_file=False):
     processor = Mock(spec=BaseLLM)
     summary = Mock(spec=BaseLLM)
     director = Mock(spec=BaseLLM)
+    linker = Mock(spec=BaseLLM)
+
+    def evaluate_links(system, user):
+        payload = json.loads(user)
+        return {"links": [{"pair": int(number), "reason": "同一 ATLAS-37 清单的交接记录"}
+                          for number, ids in payload["pairs"].items()
+                          if all("ATLAS-37" in payload["sections"][str(key)]["text"] for key in ids)]}
+
+    linker.chat_json.side_effect = evaluate_links
     summary.chat_json.return_value = {
         **{f"{domain}_summary": "把观察写下来，方便下次交接。" for domain in DOMAINS},
         "daily_insight": "先理清下一步。",
@@ -131,6 +143,7 @@ def exercise(root, size, *, single_file=False):
         patch.object(scene, "DASHBOARD_DIR", dashboard),
         patch.object(process_notes, "get_llm", return_value=processor),
         patch.object(analyze, "get_llm", return_value=summary),
+        patch.object(related_notes, "get_llm", return_value=linker),
         patch.object(scene, "get_llm", return_value=director),
     ):
         analyze_once("First analysis of the mature vault")
@@ -140,6 +153,11 @@ def exercise(root, size, *, single_file=False):
         assert first["history_archive"][:-1] == initial_history
         assert first["history_archive"][-1]["trigger"] == "weekly"
         assert first["meta"]["processed_notes"] == initial_notes
+        expected_linker_calls = int(single_file and size >= 4)
+        assert linker.chat_json.call_count == expected_linker_calls
+        if expected_linker_calls:
+            saved = json.loads(utils.get_relationships_path(config).read_text(encoding="utf-8"))
+            assert sum(link["reason"] is not None for link in saved["pairs"].values()) == 1
 
         original = scene_export.read_bytes()
         scene_export.unlink()
@@ -147,6 +165,7 @@ def exercise(root, size, *, single_file=False):
         assert scene_export.read_bytes() == original
         assert processor.chat_json.call_count == 0
         assert summary.chat_json.call_count == director.chat_json.call_count == 1
+        assert linker.chat_json.call_count == expected_linker_calls
 
         responses = []
         for name in BATCH:
@@ -193,10 +212,12 @@ def exercise(root, size, *, single_file=False):
             assert all((vault / entry["path"]).is_file() for entry in recent)
 
         scene_snapshot = scene_path.read_bytes()
+        relationship_calls = linker.chat_json.call_count
         analyze_once("Unchanged vault after the batch")
         assert scene_path.read_bytes() == scene_snapshot
         assert processor.chat_json.call_count == len(BATCH) + 2
         assert summary.chat_json.call_count == director.chat_json.call_count == 3
+        assert linker.chat_json.call_count == relationship_calls
 
         draft = vault / "raw_notes" / "draft.md"
         draft.write_text("草稿", encoding="utf-8")
