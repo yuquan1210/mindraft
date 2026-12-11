@@ -11,7 +11,7 @@ from scripts.skill_loader import build_system_prompt
 from scripts.llm_calls import call_with_retry
 from scripts.llm_factory import get_llm
 from scripts.prompts import DASHBOARD_SUMMARY_ROLE
-from scripts.recent_notes import build_recent_notes
+from scripts.recent_notes import build_note_projections
 from scripts.schemas import DASHBOARD_SUMMARY_SCHEMA
 from scripts.utils import safe_write_json, load_config, get_memory_path, get_ai_note_index_path
 
@@ -44,8 +44,14 @@ def generate_dashboard_data(config: dict, dry_run: bool = False, memory=None):
     memory_hash = _memory_hash(memory)
     cached = not dry_run and _dashboard_up_to_date(dashboard_data_dir, memory_hash)
 
-    recent_notes = build_recent_notes(memory, ai_notes_dir, get_ai_note_index_path(config), dry_run=dry_run)
-    stats = _build_stats(memory, ai_notes_dir)
+    recent_notes, category_counts = build_note_projections(
+        memory, ai_notes_dir, get_ai_note_index_path(config), dry_run=dry_run
+    )
+    stats = {
+        "generated_at": datetime.now().isoformat(),
+        "total_notes": len(memory.get("meta", {}).get("processed_notes", [])),
+        "category_counts": category_counts,
+    }
 
     # 调用 LLM 生成 summaries
     if cached:
@@ -124,28 +130,6 @@ def _dashboard_up_to_date(dashboard_data_dir: Path, memory_hash: str) -> bool:
     except Exception:
         return False
     return existing.get("memory_hash") == memory_hash
-
-
-def _build_stats(memory: dict, ai_notes_dir: Path) -> dict:
-    """统计已处理原笔记总数和各 category 的小笔记文件数（拆分后一篇原笔记可贡献多篇）。"""
-    processed = memory.get("meta", {}).get("processed_notes", [])
-    category_counts = {d: 0 for d in DOMAINS}
-
-    if ai_notes_dir.exists():
-        for category_dir in ai_notes_dir.iterdir():
-            if not category_dir.is_dir():
-                continue
-            category = category_dir.name
-            if category not in DOMAINS:
-                continue
-            count = sum(1 for _ in category_dir.rglob("*.md"))
-            category_counts[category] = count
-
-    return {
-        "generated_at": datetime.now().isoformat(),
-        "total_notes": len(processed),
-        "category_counts": category_counts,
-    }
 
 
 def _generate_summaries(memory: dict, config: dict) -> dict:

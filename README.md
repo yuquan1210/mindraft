@@ -47,6 +47,10 @@ python -m tests.world.browser_smoke --output /tmp/mindraft-world-screenshots
 
 `python run.py --dashboard` 可以直接浏览已有 AI 笔记。分类视图会用已有的元数据索引，索引缺失或是旧版本时会临时读取生成文件的 frontmatter。浏览无需模型调用，也无需写入 vault。
 
+若要试用单文件布局，将 `config.yml` 中的 `ai_note_layout` 设为 `single_file` 后运行 `python run.py --analyze`。每篇新处理的原笔记会在 `ai_notes/by-source/` 生成一份同名 Markdown。分类笔记和最近笔记会链接到具体段落。生成文件在 `ai_notes/` 内移动或改名后，原段落链接仍可使用。两种布局可以在同一 Dashboard 中浏览。
+
+试用遵循现有的处理记录。补写已经跳过的短草稿，或续写已经处理的日记，重新运行时都会沿用原处理记录。单文件布局适用于之后首次处理的笔记。
+
 ## 环境要求
 
 - Python 3.10 或以上（代码使用 `match` 和 `X | Y` 类型语法）。

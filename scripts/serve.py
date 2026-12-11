@@ -3,12 +3,14 @@ import http.server
 import json
 import logging
 import webbrowser
+from html import escape
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from scripts.memory_state import load_memory
-from scripts.recent_notes import build_note_catalog
+from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies
+from scripts.recent_notes import build_note_catalog, find_section_document
 from scripts.utils import get_ai_note_index_path, get_memory_path, pixel_world_enabled
 
 logger = logging.getLogger("mindraft")
@@ -54,9 +56,12 @@ def make_handler(config, dashboard_dir):
             return super().guess_type(path)
 
         def send_head(self):
-            route = urlsplit(self.path).path
+            request = urlsplit(self.path)
+            route = request.path
+            if route.startswith(SECTION_ROUTE):
+                return self._send_note_section(route.removeprefix(SECTION_ROUTE), request.query == "body=1")
             if route == "/runtime-config.json":
-                return self._send_json(runtime_config)
+                return self._send_content(runtime_config, "application/json; charset=utf-8")
             if route == "/note-catalog.json":
                 try:
                     memory = load_memory(memory_path)
@@ -64,12 +69,57 @@ def make_handler(config, dashboard_dir):
                     logger.warning("分类笔记无法读取原处理顺序：%s", exc)
                     memory = {}
                 catalog = build_note_catalog(memory, ai_notes_dir, note_index_path)
-                return self._send_json(json.dumps(catalog, ensure_ascii=False).encode("utf-8"))
+                return self._send_content(json.dumps(catalog, ensure_ascii=False).encode("utf-8"),
+                                          "application/json; charset=utf-8")
             return super().send_head()
 
-        def _send_json(self, content):
+        def _send_note_section(self, section_id, body_only):
+            document = (find_section_document(ai_notes_dir, note_index_path, section_id)
+                        if SECTION_ID.fullmatch(section_id) else None)
+            if document is None:
+                self.send_error(404, "Generated section not found")
+                return None
+            path, entries = document
+            try:
+                bodies = read_section_bodies(ai_notes_dir / path, {entry["section_id"] for entry in entries})
+            except (OSError, ValueError):
+                bodies = {}
+            if section_id not in bodies:
+                self.send_error(404, "Generated section not found")
+                return None
+            if body_only:
+                return self._send_content(bodies[section_id].encode("utf-8"), "text/plain; charset=utf-8")
+
+            entries = [entry for entry in entries if entry["section_id"] in bodies]
+            filename = Path(entries[0]["source"]).stem
+            title = escape(filename)
+            sections = []
+            links = []
+            for entry in entries:
+                anchor = entry["section_id"]
+                heading = escape(entry["title"] or filename)
+                category = escape(f'{entry["category"]} / {entry["subcategory"]}')
+                links.append(f'<li><a href="#{anchor}">{heading}</a></li>')
+                sections.append(f'<section id="{anchor}"><h2>{heading}</h2>'
+                                f'<p>{category}</p><pre>{escape(bodies[anchor])}</pre></section>')
+            markdown_url = quote(f"/ai_notes/{path.as_posix()}")
+            page = f"""<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{title} · Mindraft</title>
+<style>
+    :root {{ color-scheme: light dark; }}
+    body {{ max-width: 46rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; }}
+    section {{ margin: 2rem 0; scroll-margin-top: 1rem; }}
+    section:target h2 {{ text-decoration: underline; }}
+    pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
+</style>
+<main><h1>{title}</h1><p><a href="{markdown_url}">查看 Markdown 文件</a></p>
+<nav aria-label="分类段落"><ul>{''.join(links)}</ul></nav>{''.join(sections)}</main></html>"""
+            return self._send_content(page.encode("utf-8"), "text/html; charset=utf-8")
+
+        def _send_content(self, content, content_type):
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()

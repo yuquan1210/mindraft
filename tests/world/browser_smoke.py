@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from scripts.note_sections import write_section_note
+from scripts.process_notes import write_ai_notes
 from scripts.serve import make_handler
 
 TIMESTAMP = "2026-11-30T20:00:00+08:00"
@@ -59,10 +61,10 @@ SAMPLE_DATA = {
 
 
 @contextmanager
-def sample_server():
+def sample_server(vault=None):
     dashboard = Path(__file__).resolve().parents[2] / "dashboard"
-    with TemporaryDirectory() as vault:
-        handler = make_handler({"notes_vault_path": vault}, dashboard)
+    with TemporaryDirectory() as empty_vault:
+        handler = make_handler({"notes_vault_path": vault or empty_vault}, dashboard)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()
@@ -208,6 +210,61 @@ def check_note_browser(browser, base_url, output):
     page.get_by_label("领域").select_option("growth")
     expect(page.locator("#note-browser-status")).to_have_text("此分类下没有生成笔记。")
     page.close()
+
+
+def check_single_file_note_browser(browser, output):
+    reading = {
+        "title": "窗边阅读", "category": "life/reading", "summary": "整理读书记录。",
+        "rewritten_content": "周末读完第二章。\n\n下次从第三章接着读。",
+    }
+    coding = {
+        "title": "代码练习", "category": "growth/coding", "summary": "记录运行结果。",
+        "rewritten_content": "```html\n<script>示例代码</script>\n```",
+    }
+    legacy = {
+        **reading, "title": "周一晚读", "summary": "摘录开篇。",
+        "rewritten_content": "晚饭后读完序言，记下了两个想回顾的段落。",
+    }
+    with TemporaryDirectory() as vault:
+        target = write_section_note(Path(vault), "2026-12-02.md", [reading, coding])
+        write_ai_notes(Path(vault), "2026-11-30.md", [legacy])
+        with sample_server(vault) as base_url:
+            page = browser.new_page(viewport={"width": 390, "height": 860}, color_scheme="dark")
+            route_sample_data(page, base_url)
+            page.goto(base_url)
+            page.get_by_role("link", name="分类笔记").click()
+            page.get_by_label("领域").select_option("life")
+            page.get_by_label("子类").select_option("reading")
+            listing = page.locator("#note-browser-list")
+            expect(listing.locator("strong")).to_have_text(["窗边阅读", "周一晚读"])
+            listing.locator("summary").first.click()
+            listing.locator("summary").last.click()
+            expect(listing.locator(".note-browser-body").first).to_have_text(reading["rewritten_content"])
+            expect(listing.locator(".note-browser-body").last).to_have_text(legacy["rewritten_content"])
+            expect(listing.get_by_role("link", name="打开分类段落")).to_be_visible()
+            expect(listing.get_by_role("link", name="打开生成笔记")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.locator("#note-browser").screenshot(path=output / "single-file-mixed-mobile.png")
+
+            page.get_by_label("领域").select_option("growth")
+            listing.locator("summary").click()
+            expect(listing.locator(".note-browser-body")).to_have_text(coding["rewritten_content"])
+            with page.expect_popup() as popup:
+                listing.get_by_role("link", name="打开分类段落").click()
+            document = popup.value
+            expect(document.locator("section:target h2")).to_have_text("代码练习")
+            expect(document.locator("section:target pre")).to_have_text(coding["rewritten_content"])
+            expect(document.locator("script")).to_have_count(0)
+            expect(document.locator("section")).to_have_count(2)
+            document.close()
+
+            listing.locator("summary").click()
+            page.get_by_label("领域").select_option("life")
+            target.unlink()
+            listing.locator("summary").first.click()
+            expect(listing.locator(".note-browser-body").first).to_contain_text("无法读取正文")
+            page.locator("#note-browser").screenshot(path=output / "single-file-missing-section.png")
+            page.close()
 
 
 def check_dashboard_fallbacks(browser, base_url, output):
@@ -439,6 +496,7 @@ def check_preview(base_url, output, channel=None, soak=False):
             expect(page.locator("#room img")).to_be_visible()
             page.close()
         check_note_browser(browser, base_url, output)
+        check_single_file_note_browser(browser, output)
         check_dashboard_fallbacks(browser, base_url, output)
         check_generated_scene(browser, base_url, output)
         check_lifecycle(browser, base_url)

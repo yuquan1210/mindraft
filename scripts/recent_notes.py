@@ -10,10 +10,11 @@ from stat import S_ISREG
 import yaml
 
 from scripts.memory_state import DOMAINS
+from scripts.note_sections import SECTION_ID, section_href
 from scripts.utils import safe_write_json
 
 logger = logging.getLogger("mindraft")
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 RECENT_LIMIT = 10
 JOURNAL_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[^0-9])")
 
@@ -30,54 +31,83 @@ def _load_index(path: Path) -> dict:
     return {}
 
 
-def _read_metadata(path: Path) -> dict | None:
+def _read_metadata(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as note:
         if note.readline() != "---\n":
-            return None
+            return []
         header = []
         for line in note:
             if line == "---\n":
                 break
             header.append(line)
         else:
-            return None
+            return []
     try:
         data = yaml.safe_load("".join(header))
     except yaml.YAMLError:
-        return None
+        return []
     if not isinstance(data, dict):
-        return None
+        return []
     source = data.get("source")
+    if not isinstance(source, str) or not source:
+        return []
+    processed_at = data.get("processed_at")
+    if isinstance(processed_at, date):
+        processed_at = processed_at.isoformat()
+    processed_at = processed_at if isinstance(processed_at, str) else ""
+    if data.get("layout") == "single_file":
+        sections = data.get("sections")
+        if not isinstance(sections, list) or not 1 <= len(sections) <= 5:
+            return []
+        records = []
+        seen = set()
+        for index, section in enumerate(sections, start=1):
+            if not isinstance(section, dict):
+                return []
+            section_id = section.get("id")
+            if not isinstance(section_id, str) or not SECTION_ID.fullmatch(section_id) or section_id in seen:
+                return []
+            metadata = _fragment_metadata(section, source, processed_at, f"{index}/{len(sections)}")
+            if metadata is None:
+                return []
+            records.append({**metadata, "section_id": section_id})
+            seen.add(section_id)
+        return records
+
+    part = data.get("part")
+    metadata = _fragment_metadata(data, source, processed_at, str(part) if part is not None else "")
+    return [metadata] if metadata is not None else []
+
+
+def _fragment_metadata(data, source, processed_at, part):
     category = data.get("category")
-    if not isinstance(source, str) or not source or not isinstance(category, str):
+    if not isinstance(category, str):
         return None
     domain, _, subcategory = category.partition("/")
     if domain not in DOMAINS:
         return None
 
     title = data.get("title")
-    part = data.get("part", "")
-    processed_at = data.get("processed_at")
-    if isinstance(processed_at, date):
-        processed_at = processed_at.isoformat()
     return {
         "source": source,
         "category": domain,
         "subcategory": subcategory,
         "summary": data["summary"] if isinstance(data.get("summary"), str) else "",
-        "part": str(part) if part is not None else "",
+        "part": part,
         "title": title if isinstance(title, str) else None,
-        "processed_at": processed_at if isinstance(processed_at, str) else "",
+        "processed_at": processed_at,
     }
 
 
 def _valid_metadata(note) -> bool:
-    return note is None or (
+    return (
         isinstance(note, dict)
         and all(isinstance(note.get(key), str) for key in ("source", "part", "processed_at", "subcategory", "summary"))
         and note.get("category") in DOMAINS
         and "title" in note
         and (note["title"] is None or isinstance(note["title"], str))
+        and ("section_id" not in note or (isinstance(note["section_id"], str)
+                                         and SECTION_ID.fullmatch(note["section_id"])))
     )
 
 
@@ -95,7 +125,8 @@ def _index_notes(ai_notes_dir: Path, index_path: Path, *, read_only: bool) -> di
             signature = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
             saved = previous.get(key)
             if (isinstance(saved, list) and len(saved) == 2
-                    and saved[0] == signature and _valid_metadata(saved[1])):
+                    and saved[0] == signature and isinstance(saved[1], list)
+                    and all(_valid_metadata(entry) for entry in saved[1])):
                 metadata = saved[1]
             else:
                 metadata = _read_metadata(path)
@@ -104,8 +135,7 @@ def _index_notes(ai_notes_dir: Path, index_path: Path, *, read_only: bool) -> di
             continue
 
         indexed[key] = [signature, metadata]
-        if metadata is not None:
-            notes[relative_path] = (stat.st_mtime, metadata)
+        notes[relative_path] = (stat.st_mtime, metadata)
 
     if not read_only and indexed != previous:
         try:
@@ -116,9 +146,15 @@ def _index_notes(ai_notes_dir: Path, index_path: Path, *, read_only: bool) -> di
     return notes
 
 
-def build_recent_notes(memory: dict, ai_notes_dir: Path, index_path: Path, *, dry_run: bool = False) -> dict:
+def _indexed_fragments(notes):
+    for path, (mtime, entries) in notes.items():
+        for entry in entries:
+            yield path, mtime, entry
+
+
+def _recent_notes(memory: dict, ai_notes_dir: Path, indexed: dict) -> dict:
     by_source = {}
-    for path, (mtime, metadata) in _index_notes(ai_notes_dir, index_path, read_only=dry_run).items():
+    for path, mtime, metadata in _indexed_fragments(indexed):
         by_source.setdefault(metadata["source"], []).append((path, mtime, metadata))
 
     notes = []
@@ -131,12 +167,30 @@ def build_recent_notes(memory: dict, ai_notes_dir: Path, index_path: Path, *, dr
                 "title": metadata["title"] if metadata["title"] is not None else raw_name,
                 "category": metadata["category"],
                 "slug": path.stem,
-                "path": str(Path(ai_notes_dir.name) / path),
+                "path": (section_href(metadata["section_id"]) if "section_id" in metadata
+                         else str(Path(ai_notes_dir.name) / path)),
                 "processed_at": metadata["processed_at"] or datetime.fromtimestamp(mtime).isoformat(),
             })
             if len(notes) == RECENT_LIMIT:
                 return {"notes": notes}
     return {"notes": notes}
+
+
+def build_recent_notes(memory: dict, ai_notes_dir: Path, index_path: Path, *, dry_run: bool = False) -> dict:
+    indexed = _index_notes(ai_notes_dir, index_path, read_only=dry_run)
+    return _recent_notes(memory, ai_notes_dir, indexed)
+
+
+def build_note_projections(memory: dict, ai_notes_dir: Path, index_path: Path, *, dry_run: bool = False):
+    indexed = _index_notes(ai_notes_dir, index_path, read_only=dry_run)
+    counts = dict.fromkeys(DOMAINS, 0)
+    for path, (_, entries) in indexed.items():
+        if entries and "section_id" in entries[0]:
+            for entry in entries:
+                counts[entry["category"]] += 1
+        elif len(path.parts) > 1 and path.parts[0] in counts:
+            counts[path.parts[0]] += 1
+    return _recent_notes(memory, ai_notes_dir, indexed), counts
 
 
 def _journal_date(filename: str) -> str | None:
@@ -155,19 +209,31 @@ def build_note_catalog(memory: dict, ai_notes_dir: Path, index_path: Path) -> di
         for index, name in enumerate(memory.get("meta", {}).get("processed_notes", []))
     }
     entries = []
-    for path, (mtime, metadata) in _index_notes(ai_notes_dir, index_path, read_only=True).items():
+    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
+    for path, mtime, metadata in _indexed_fragments(indexed):
         source = metadata["source"]
         filename = Path(source).name
         journal_date = _journal_date(filename)
         processed_at = metadata["processed_at"] or datetime.fromtimestamp(mtime).isoformat()
         order = (journal_date or "", processed_order.get(source, -1), processed_at, metadata["part"])
-        entries.append((order, {
+        entry = {
             "title": metadata["title"] or filename,
             "category": metadata["category"],
             "subcategory": metadata["subcategory"],
             "summary": metadata["summary"],
             "journal_date": journal_date,
             "path": (Path("ai_notes") / path).as_posix(),
-        }))
+        }
+        if "section_id" in metadata:
+            entry.update(section_id=metadata["section_id"], source=source)
+        entries.append((order, entry))
     entries.sort(key=lambda entry: entry[0], reverse=True)
     return {"notes": [note for _, note in entries]}
+
+
+def find_section_document(ai_notes_dir: Path, index_path: Path, section_id: str):
+    indexed = _index_notes(ai_notes_dir, index_path, read_only=True)
+    match = [(path, entries) for path, (_, entries) in indexed.items()
+             if any(entry.get("section_id") == section_id for entry in entries)]
+    # A copied document can duplicate an ID. Avoid resolving to arbitrary content.
+    return match[0] if len(match) == 1 else None

@@ -43,7 +43,7 @@ function makeNoteRow(note, domainLabel, formatTitle) {
     openNote.href = note.href;
     openNote.target = '_blank';
     openNote.rel = 'noopener';
-    openNote.textContent = '打开生成笔记';
+    openNote.textContent = note.sectionUrl ? '打开分类段落' : '打开生成笔记';
     details.append(heading, content, openNote);
     row.append(details);
 
@@ -54,11 +54,13 @@ function makeNoteRow(note, domainLabel, formatTitle) {
         loading = true;
         content.textContent = '正在读取笔记…';
         try {
-            const response = await fetch(note.href, {signal: AbortSignal.timeout(10_000)});
+            const response = await fetch(note.sectionUrl ? `${note.sectionUrl}?body=1` : note.href,
+                {signal: AbortSignal.timeout(10_000)});
             if (!response.ok) throw new Error('Generated note could not be read');
             const markdown = await response.text();
-            content.textContent = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)(?:\r?\n)*/, '')
-                || '这篇笔记没有正文。';
+            const body = note.sectionUrl ? markdown
+                : markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)(?:\r?\n)*/, '');
+            content.textContent = body || '这篇笔记没有正文。';
             loaded = true;
         } catch {
             content.textContent = '无法读取正文。关闭并重新展开可重试。';
@@ -74,7 +76,12 @@ export async function showNoteBrowser({domains, domainLabels, formatNoteTitle, f
     const data = await fetchJson('/note-catalog.json', {signal: AbortSignal.timeout(15_000)});
     const notes = data.notes
         .filter(note => domains.includes(note?.category))
-        .map(note => ({...note, href: generatedNoteHref(note.path)}))
+        .map(note => {
+            const sectionId = note.section_id;
+            const sectionUrl = typeof sectionId === 'string' && /^section-[0-9a-f]{32}-[1-5]$/.test(sectionId)
+                ? `/note-sections/${sectionId}` : null;
+            return {...note, sectionUrl, href: sectionUrl ? `${sectionUrl}#${sectionId}` : generatedNoteHref(note.path)};
+        })
         .filter(note => note.href);
     if (!notes.length) {
         status.textContent = '还没有可浏览的生成笔记。';

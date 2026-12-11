@@ -16,6 +16,7 @@ from scripts.llm_calls import validated_call_with_retry
 from scripts.prompts import NOTE_PROCESSOR_ROLE
 from scripts.skill_loader import build_system_prompt
 from scripts.note_filter import should_skip_note, group_notes_for_processing
+from scripts.note_sections import write_section_note
 from scripts.utils import (
     safe_write_json,
     token_estimate,
@@ -32,6 +33,9 @@ logger = logging.getLogger("mindraft")
 
 def process_new_notes(config: dict, dry_run: bool = False):
     """处理 raw_notes 中的新笔记。"""
+    layout = config.get("ai_note_layout", "split")
+    if layout not in ("split", "single_file"):
+        raise ValueError("ai_note_layout 必须是 split 或 single_file")
     vault = Path(config["notes_vault_path"]).expanduser()
     memory_path = get_memory_path(config)
     memory = load_memory(memory_path)
@@ -84,9 +88,10 @@ def process_new_notes(config: dict, dry_run: bool = False):
             result = _call_with_retry(note, memory, llm, config)
             fragments = result["notes"]
             categories = [f["category"] for f in fragments]
+            output_count = 1 if layout == "single_file" else len(fragments)
 
             if dry_run:
-                logger.info(f"[DRY-RUN] 将处理 {note['name']} → {len(fragments)} 篇: {categories}")
+                logger.info(f"[DRY-RUN] 将处理 {note['name']} → {output_count} 份文件，分类：{categories}")
 
             candidate = deepcopy(memory)
             apply_memory_updates(candidate["active_memory"], result.get("memory_updates", []))
@@ -100,12 +105,15 @@ def process_new_notes(config: dict, dry_run: bool = False):
             )
             sync_original_order(candidate)
             if not dry_run:
-                written_paths = write_ai_notes(vault, note["name"], fragments)
+                if layout == "single_file":
+                    written_paths = [write_section_note(vault, note["name"], fragments)]
+                else:
+                    written_paths = write_ai_notes(vault, note["name"], fragments)
                 safe_write_json(str(memory_path), candidate)
             memory = candidate
             written_paths = []  # Checkpoint committed; never roll back successful outputs.
             compress_memory(memory, llm, config, dry_run)
-            logger.info(f"✓ 已处理 {note['name']} → {len(fragments)} 篇: {categories}")
+            logger.info(f"✓ 已处理 {note['name']} → {output_count} 份文件，分类：{categories}")
         except Exception as e:
             _remove_uncommitted_notes(written_paths)
             logger.error(f"处理笔记 {note['name']} 失败：{_friendly_error(e)}（已跳过该笔记，下次运行时会重新处理）")

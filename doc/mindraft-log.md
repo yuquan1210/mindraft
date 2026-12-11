@@ -7,9 +7,9 @@
 
 ## 项目状态
 
-**当前阶段**：Phase 1–3 ✅ 完成，用户于 2026-09-12 确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）、4A.2 Dashboard 集成（PR #5）、4B 记忆驱动行为（PR #7）和 4C 有限增量进化（PR #9）均已合并。用户于 2026-12-07 验收像素世界 MVP（ADR-019）。接下来先验证笔记分类浏览和产物布局，再排期 Phase 5（ADR-020）。
+**当前阶段**：Phase 1–3 ✅ 完成，用户于 2026-09-12 确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）、4A.2 Dashboard 集成（PR #5）、4B 记忆驱动行为（PR #7）和 4C 有限增量进化（PR #9）均已合并。用户于 2026-12-07 验收像素世界 MVP（ADR-019）。分类浏览已合并（PR #10），单文件布局已在试用分支验证，待用户试用（ADR-020）。
 **实现方式**：Vibe-coding — AI 实现，人工审查 + 指挥
-**最后更新**：2026-12-07
+**最后更新**：2026-12-11
 
 ---
 
@@ -233,7 +233,7 @@
 | **日期与依据** | 2026-12-07，像素世界 MVP 验收后复核笔记处理。现有 vault 中 21 篇原笔记对应 74 个生成文件，用户希望按分类阅读并控制文件增长 |
 | **决策** | 保留 ADR-017 的分类拆分和按原笔记提取记忆。分类浏览读取片段索引。片段有稳定的 ID、来源和可解析位置，Phase 5 以片段 ID 建立关系 |
 | **实施顺序** | 先用现有生成文件验证分类视图，再小范围试用每篇原笔记生成一份带分类段落的 Markdown。试用后确认默认布局和存量迁移。用日内草稿与续写样本确认刷新需要，避免重放记忆更新 |
-| **状态** | 已确认规划，待实现。详见[阶段与验收标准](Mindraft.md#pre-phase-5-note-processing) |
+| **状态** | 分类浏览已合并，单文件布局已在试用分支验证。默认布局、存量迁移和日内刷新等试用后决定。详见[阶段与验收标准](Mindraft.md#pre-phase-5-note-processing) |
 
 ---
 
@@ -248,7 +248,7 @@
 | Phase 4A：离线像素世界竖向原型 | ✅ 4A.2 已合并 | 2026-12-06 | 单角色/房间、素材、场景契约、Dashboard 示例、暂停与降级 |
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
-| Phase 5 前：笔记分类浏览与产物整理 | ⬜ 已规划 | — | 分类浏览、单文件试用、片段身份、日内追加检查 |
+| Phase 5 前：笔记分类浏览与产物整理 | 分类浏览已合并，单文件布局待用户试用 | — | 分类浏览、单文件试用、片段身份、日内追加检查 |
 | Phase 5：笔记关联与链接增强 | ⬜ 分类浏览验证后独立排期 | — | 按片段 ID 关联、URL 摘要、关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
@@ -985,3 +985,12 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 使用 21 篇原笔记对应的 74 篇生成笔记，在隔离副本上通过 `scripts.serve.make_handler` 启动本地服务并用 Chrome 验证。常用子类跨日期返回 2 篇，核对同一跨域来源的 3 个片段、正文完整性和完整笔记链接。原 vault 与隔离副本的文件校验和保持一致。见[桌面真实数据逐字脱敏截图](screenshots/dashboard-category-browser/real-vault-category-desktop.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 92 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-category-browser-smoke` 覆盖移动端过滤、键盘展开、缺失正文、空列表与原有 Dashboard 回归。见[窄屏深色合成样本](screenshots/dashboard-category-browser/synthetic-mobile.png)和[正文缺失降级](screenshots/dashboard-category-browser/missing-note.png)。
 - `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000` 和 `--notes 5000` 验证增量、重试、恢复和无变化时的零模型调用。用相同 fixtures 读取分类目录，1,000 篇原笔记对应 3,000 个片段，冷读 0.66 秒，命中索引 0.06 秒；5,000 篇对应 15,000 个片段，冷读 3.32 秒，命中索引 0.37 秒。命中时无需重新读取 Markdown。上述耗时为本机测试。
+
+### 2026-12-11 单文件笔记试用
+
+- `ai_note_layout: single_file` 为首次处理的笔记在 `ai_notes/by-source/` 原子写入一份同名 Markdown。文件头记录各段落的标题、分类、摘要、标签和 ID。ID 取自原笔记路径和片段顺序，生成文件在 `ai_notes/` 内移动、改名和段落标题变化后，Dashboard 链接仍能解析。后续如需重跑已有日记，需要另外验证片段增删、重排时的身份匹配。
+- 两种布局共用元数据索引和分类视图。「分类笔记」展开时只读取所选段落，「最近笔记」也可定位到同一段落。分类统计以片段为单位。索引升级后，分析时原子更新；只启动 Dashboard 时仍为只读。
+- 在真实 vault 隔离副本中，将一篇跨域笔记与一篇日常笔记作为待处理输入，运行 `process_new_notes(config)`，并用 `build_recent_notes`、`build_note_catalog` 和 `scripts.serve.make_handler` 检查产物。DeepSeek `deepseek-v4-flash` 共 3 次笔记请求，其中 1 次重试。两篇生成 2 份文件和 6 个片段，混合目录另有 68 份拆分文件。Chrome 核对展开的正文与磁盘段落一致，旧拆分文件仍可浏览，同一链接可在生成文件移位及片段改名后打开对应段落。无变化时复跑零模型调用，真实 vault 的原笔记、生成文件和状态校验和保持一致。见[真实数据分类展开](screenshots/single-file-note-trial/real-vault-category-section.png)和[移动后定位段落](screenshots/single-file-note-trial/real-vault-stable-link.png)。
+- 使用固定响应检查处理记录。跳过的草稿补齐，以及成功处理的日记续写后，复跑均跳过同名输入，生成文件、记忆和标签计数沿用已有记录。在单文件写入后注入记忆 checkpoint 失败，核对未完成产物清理以及单次记忆和标签提交。
+- `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 与 `--notes 5000 --single-file` 均通过，覆盖混合存量、增量、模型失败重试、下次恢复、统计和近期段落链接。无变化复跑分别约 0.08 秒和 0.31 秒，模型调用均为零。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 95 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-single-file-browser-smoke-final` 验证两种布局的移动端浏览、段落定位、代码内容的纯文本显示和段落文件缺失时的降级。见[移动端混合布局](screenshots/single-file-note-trial/single-file-mixed-mobile.png)和[段落缺失降级](screenshots/single-file-note-trial/single-file-missing-section.png)。
