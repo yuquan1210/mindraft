@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "manifest_version": "1.0.0",
+  "manifest_version": "2.0.0",
   "room": {
-    "asset_id": "studio",
+    "asset_id": "studio-option-a",
     "grid": [
       "################",
       "################",
@@ -21,14 +21,22 @@
       "desk": {"type": "surface", "x": 2, "y": 4, "width": 3, "height": 2, "station_id": "at_desk"},
       "tea": {"type": "surface", "x": 11, "y": 6, "width": 2, "height": 1, "station_id": "at_tea"},
       "east_wall": {"type": "surface", "x": 11, "y": 3, "width": 2, "height": 2, "station_id": "at_east_wall"},
-      "west_corner": {"type": "surface", "x": 2, "y": 8, "width": 3, "height": 2, "station_id": "at_west_corner"}
+      "west_corner": {"type": "surface", "x": 2, "y": 8, "width": 3, "height": 2, "station_id": "at_west_corner"},
+      "back_center": {"type": "surface", "x": 6, "y": 3, "width": 3, "height": 2, "station_id": "at_back_center"},
+      "east_corner": {"type": "surface", "x": 12, "y": 8, "width": 3, "height": 2, "station_id": "at_east_corner"},
+      "west_wall": {"type": "surface", "x": 1, "y": 6, "width": 2, "height": 1, "station_id": "at_west_wall"},
+      "south_wall": {"type": "surface", "x": 9, "y": 9, "width": 3, "height": 1, "station_id": "at_south_wall"}
     },
     "stations": {
       "entrance": [7, 9],
       "at_desk": [3, 6],
       "at_tea": [11, 7],
       "at_east_wall": [11, 5],
-      "at_west_corner": [3, 10]
+      "at_west_corner": [3, 10],
+      "at_back_center": [7, 5],
+      "at_east_corner": [13, 10],
+      "at_west_wall": [1, 7],
+      "at_south_wall": [10, 10]
     }
   },
   "character": {"id": "resident", "asset_id": "resident", "start": "entrance"},

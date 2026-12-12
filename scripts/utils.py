@@ -176,6 +176,12 @@ def get_process_lock() -> FileLock:
 
 
 # ── 状态重置 ──────────────────────────────────────────
+def reset_world_state(config: dict) -> None:
+    """Clear the derived scene and its authoritative history under the process lock."""
+    (PROJECT_ROOT / "dashboard" / "data" / "scene.json").unlink(missing_ok=True)
+    get_scene_state_path(config).unlink(missing_ok=True)
+
+
 def reset_analysis_state(config: dict) -> list[str]:
     """
     清空全部分析产物（--rebuild 用），返回已删除的路径列表：
