@@ -1078,3 +1078,9 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 新布局使用 v1 JSON Schema 与清单兼容版本 `2.0.0`。兼容的后续素材批次可追加稳定 ID。新增独立命令 `python run.py --reset-world`，在进程锁内清空场景状态、场景演化历史和场景导出。用户授权以现有记忆重新开始房间演化，采用先验证再原子发布的方式切换了本地工作室。
 - 使用 `scripts.memory_state.load_memory` 读取真实 vault 记忆的隔离副本，重置副本旧场景后执行 `scripts.scene.generate_scene`。DeepSeek `deepseek-v4-flash` 处理一个真实记忆样本，一次请求，无重试，成功生成第 1 个修订、两件起始物件和六步合法剧本。相同输入重跑零模型调用。单独用合成记忆中的持续拉伸信号调用同一模型，一次请求，无重试，选择 `stretching-mat`。发布前后核对原记忆 SHA-256 一致。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 115 项；`node --test tests/world/*.test.mjs` 通过 12 项；`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-option-a-release/browser-smoke` 通过 800px 和 1200px 浏览器检查。通过本地 Dashboard 复核真实导出和合成习惯的实际渲染，私密文本排除在截图外。见[真实记忆生成的房间](screenshots/pixel-world-option-a/real-vault-room.png)、[拉伸习惯新增物件](screenshots/pixel-world-option-a/stretching-habit-room.png)与[渲染异常时的静态预览](screenshots/pixel-world-option-a/static-fallback-800.png)。
+
+### Option A Dashboard 像素复核
+
+- 复核发现，初版用最近邻将原画直接缩为 256×192，导致灯具、角色轮廓和地板接缝断续。重新对原画执行带滤波的缩小。房间、角色和道具统一使用 2× PNG，清单继续按原始逻辑坐标记录尺寸和槽位。
+- KAPLAY 在 512×384 的画布上绘制，由 CSS 适配实际窗口。角色与道具位置按同一比例绘制，气泡按逻辑房间尺寸定位。PNG 读取会重新验证浏览器缓存。通过 390px、800px 和 1200px 检查真实 Dashboard，并在 DPR 2 下复查窄屏和桌面显示。
+- 离线 Python 115 项、Node 13 项和 Chrome 浏览器 smoke 通过。兼容性测试确认 1× 与 2× 素材的场景编译结果一致。素材尺寸测试与浏览器画布尺寸检查覆盖 2× 绘制。

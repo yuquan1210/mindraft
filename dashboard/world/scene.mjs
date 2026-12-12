@@ -43,6 +43,8 @@ export function validateManifest(manifest) {
     check(manifest?.schema_version === 1 && typeof manifest.version === 'string'
         && /^\d+\.\d+\.\d+$/.test(manifest.version), 'Unsupported asset manifest version');
     check(manifest.tile_size === 16, 'Expected 16px tiles');
+    check(manifest.sprite_scale === undefined || [1, 2].includes(manifest.sprite_scale),
+        'Unsupported sprite scale');
 
     const rooms = entries(manifest.rooms, 'rooms');
     check(rooms.length > 0, 'Expected at least one room asset');

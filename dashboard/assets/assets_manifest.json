@@ -2,6 +2,7 @@
   "schema_version": 1,
   "version": "2.0.0",
   "tile_size": 16,
+  "sprite_scale": 2,
   "rooms": {
     "studio-option-a": {
       "src": "studio.png",

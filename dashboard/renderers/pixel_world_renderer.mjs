@@ -8,7 +8,10 @@ function spriteKey({src, width, height, frames = 1}) {
 
 async function loadImage({src, width, height}) {
     const image = new Image();
-    const response = await fetch(new URL(src, ASSET_ROOT), {signal: AbortSignal.timeout(5000)});
+    const response = await fetch(new URL(src, ASSET_ROOT), {
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(5000),
+    });
     if (!response.ok) throw new Error(`Could not load ${src}`);
     const imageUrl = URL.createObjectURL(await response.blob());
     try {
@@ -50,6 +53,7 @@ export class PixelWorldRenderer {
         const manifest = this.#manifest;
         const plan = compileScene(scene, manifest);
         const character = plan.characterAsset;
+        const scale = manifest.sprite_scale ?? 1;
         const assets = [
             plan.roomAsset,
             {
@@ -59,7 +63,7 @@ export class PixelWorldRenderer {
                 frames: character.frames,
             },
             ...plan.props.map(prop => prop.asset),
-        ];
+        ].map(asset => ({...asset, width: asset.width * scale, height: asset.height * scale}));
 
         const keys = assets.map(spriteKey);
         const [{default: kaplay}, ...images] = await Promise.all([
@@ -75,8 +79,8 @@ export class PixelWorldRenderer {
             this.#engine = kaplay({
                 canvas,
                 root: this.#container,
-                width: plan.roomAsset.width,
-                height: plan.roomAsset.height,
+                width: plan.roomAsset.width * scale,
+                height: plan.roomAsset.height * scale,
                 pixelDensity: 1,
                 crisp: true,
                 global: false,
@@ -110,7 +114,10 @@ export class PixelWorldRenderer {
         const layers = plan.props.map(({asset, slot}, index) => {
             const foot = (slot.y + slot.height) * size;
             const x = slot.x * size + Math.floor((slot.width * size - asset.width) / 2);
-            return {foot, options: {sprite: props[index], pos: engine.vec2(x, foot - asset.height)}};
+            return {foot, options: {
+                sprite: props[index],
+                pos: engine.vec2(x * scale, (foot - asset.height) * scale),
+            }};
         });
 
         canvas.setAttribute('aria-label', scene.description);
@@ -128,7 +135,7 @@ export class PixelWorldRenderer {
             const x = Math.round((point[0] + 0.5) * size - character.frame_width / 2);
             const foot = Math.round((point[1] + 1) * size - 2);
             const y = foot - character.frame_height;
-            const actor = {foot, options: {sprite: resident, frame, pos: engine.vec2(x, y)}};
+            const actor = {foot, options: {sprite: resident, frame, pos: engine.vec2(x * scale, y * scale)}};
 
             engine.drawSprite({sprite: room});
             for (const layer of [...layers, actor].sort((a, b) => a.foot - b.foot)) {
@@ -141,9 +148,9 @@ export class PixelWorldRenderer {
                 const stageHeight = canvas.clientHeight;
                 const bubbleWidth = bubble.offsetWidth;
                 const bubbleHeight = bubble.offsetHeight;
-                const center = (x + character.frame_width / 2) / canvas.width * stageWidth;
+                const center = (x + character.frame_width / 2) / plan.roomAsset.width * stageWidth;
                 const left = Math.max(inset, Math.min(center - bubbleWidth / 2, stageWidth - bubbleWidth - inset));
-                const top = Math.max(inset, y / canvas.height * stageHeight - bubbleHeight - inset);
+                const top = Math.max(inset, y / plan.roomAsset.height * stageHeight - bubbleHeight - inset);
                 bubble.style.left = `${left}px`;
                 bubble.style.top = `${top}px`;
             }

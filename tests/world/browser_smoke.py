@@ -119,6 +119,8 @@ def check_dashboard(page, base_url, output, width):
     expect(button).to_have_attribute("data-icon", "pause")
     expect(button).to_have_text("")
     canvas = page.locator("#world-room canvas")
+    expect(canvas).to_have_attribute("width", "512")
+    expect(canvas).to_have_attribute("height", "384")
     room = page.locator("#world-section").bounding_box()
     insight = page.locator("#daily-insight-section").bounding_box()
     assert canvas.bounding_box()["width"] >= 560, "The desktop room should have a wide stage"

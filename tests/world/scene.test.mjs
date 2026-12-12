@@ -25,6 +25,13 @@ test('sample walks, interacts, emotes, and returns to its start', () => {
     assert.deepEqual(poseAt(plan, plan.duration), poseAt(plan, 0));
 });
 
+test('sprite density does not affect scene geometry or playback', () => {
+    const legacyManifest = {...manifest};
+    delete legacyManifest.sprite_scale;
+    assert.deepEqual(compileScene(scene, legacyManifest), compileScene(scene, {...manifest, sprite_scale: 2}));
+    assert.throws(() => compileScene(scene, {...manifest, sprite_scale: 0}), /Unsupported sprite scale/);
+});
+
 for (const fixture of read('./invalid-fixtures.json')) {
     test(fixture.name, () => {
         const inputs = structuredClone({scene, manifest});
