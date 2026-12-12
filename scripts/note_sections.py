@@ -14,6 +14,7 @@ import yaml
 SECTION_ID = re.compile(r"section-[0-9a-f]{32}-[1-9][0-9]*")
 SECTION_MARKER = re.compile(rf"^<!-- mindraft: ({SECTION_ID.pattern}) -->\n", re.MULTILINE)
 SECTION_ROUTE = "/note-sections/"
+OBSIDIAN_END = "\n\n<!-- /mindraft:obsidian -->\n\n"
 
 
 def read_note_frontmatter(path: Path) -> dict:
@@ -102,35 +103,88 @@ def write_section_note(vault: Path, raw_name: str, fragments: list[dict], *,
     frontmatter = yaml.safe_dump(metadata, allow_unicode=True, sort_keys=False)
     target.parent.mkdir(parents=True, exist_ok=True)
     # A retry after an interruption can replace the same uncheckpointed output.
+    _replace_markdown(target, f"---\n{frontmatter}---\n\n{''.join(markdown)}")
+    return target
+
+
+def _replace_markdown(target: Path, markdown: str):
     temp = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
     temporary_path = Path(temp.name)
     try:
         with temp:
-            temp.write(f"---\n{frontmatter}---\n\n{''.join(markdown)}")
+            temp.write(markdown)
         os.replace(temporary_path, target)
     finally:
         temporary_path.unlink(missing_ok=True)
-    return target
+
+
+def _section_body_spans(markdown: str, section_ids: set[str]) -> dict[str, tuple[int, int]]:
+    if not markdown.startswith("---\n"):
+        return {}
+    frontmatter_end = markdown.find("\n---\n", 4)
+    if frontmatter_end < 0:
+        return {}
+
+    spans = {}
+    markers = [marker for marker in SECTION_MARKER.finditer(markdown, frontmatter_end + 5)
+               if marker[1] in section_ids]
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(markdown)
+        heading_end = markdown.find("\n\n", marker.end(), end)
+        section_id = marker[1]
+        if heading_end < 0 or not markdown.startswith("## ", marker.end()) or section_id in spans:
+            return {}
+        spans[section_id] = (heading_end + 2, end)
+    return spans
+
+
+def _obsidian_start(section_id: str) -> str:
+    return f"<!-- mindraft:obsidian {section_id} -->\n\n"
+
+
+def _split_obsidian_block(body: str, section_id: str) -> tuple[str, str]:
+    if not body.startswith(_obsidian_start(section_id)):
+        return "", body
+    block, end, content = body.partition(OBSIDIAN_END)
+    if not end:
+        raise ValueError("生成笔记中的 Obsidian 关联区块缺少结束标记")
+    return block + end, content
 
 
 def read_section_bodies(path: Path, section_ids: set[str]) -> dict[str, str]:
     markdown = path.read_text(encoding="utf-8")
-    if not markdown.startswith("---\n"):
-        return {}
-    _, separator, content = markdown[4:].partition("\n---\n")
-    if not separator:
-        return {}
+    return {key: _split_obsidian_block(markdown[start:end], key)[1].removesuffix("\n\n")
+            for key, (start, end) in _section_body_spans(markdown, section_ids).items()}
 
-    bodies = {}
-    markers = [marker for marker in SECTION_MARKER.finditer(content) if marker[1] in section_ids]
-    for index, marker in enumerate(markers):
-        end = markers[index + 1].start() if index + 1 < len(markers) else len(content)
-        heading, separator, body = content[marker.end():end].partition("\n\n")
-        section_id = marker[1]
-        if not separator or not heading.startswith("## ") or section_id in bodies:
-            return {}
-        bodies[section_id] = body.removesuffix("\n\n")
-    return bodies
+
+def write_obsidian_blocks(path: Path, categories: dict[str, str], anchors: set[str],
+                          links: dict[str, list[str]] | None = None) -> set[str]:
+    """With no link map, ensure targets exist before publishing links to them."""
+    markdown = path.read_text(encoding="utf-8")
+    if not anchors and "<!-- mindraft:obsidian " not in markdown:
+        return set()
+    spans = _section_body_spans(markdown, set(categories))
+    if spans.keys() != categories.keys():
+        raise ValueError("无法为生成笔记定位全部段落")
+    present = set()
+    updated = markdown
+    for key, (start, end) in reversed(spans.items()):
+        old_block, _ = _split_obsidian_block(markdown[start:end], key)
+        if not old_block and key not in anchors:
+            continue
+        anchor = f"分类：{categories[key]} ^{key}"
+        present.add(key)
+        if links is None and old_block.startswith(_obsidian_start(key) + anchor + "\n\n"):
+            continue
+        items = links.get(key, []) if links is not None else []
+        related = "\n\n**相关笔记**\n\n" + "\n".join(f"- {link}" for link in items) if items else ""
+        block = _obsidian_start(key) + anchor + related + OBSIDIAN_END
+        updated = updated[:start] + block + updated[start + len(old_block):]
+    if updated != markdown:
+        if path.resolve() != path or path.read_text(encoding="utf-8") != markdown:
+            raise OSError("生成笔记在更新前已移动或变化")
+        _replace_markdown(path, updated)
+    return present
 
 
 def section_href(section_id: str, *, query: str = "") -> str:

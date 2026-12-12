@@ -11,6 +11,7 @@ from pathlib import Path
 from scripts.llm_calls import call_with_retry
 from scripts.llm_factory import get_llm
 from scripts.note_sections import SECTION_ID, read_section_bodies
+from scripts.obsidian_links import write_verified_links
 from scripts.prompts import RELATED_NOTES_ROLE
 from scripts.recent_notes import index_note_documents, journal_date, unique_sections
 from scripts.schemas import RELATED_NOTES_SCHEMA
@@ -178,7 +179,7 @@ def _verify_pairs(batch, evidence, llm, prompt):
 
 
 def generate_related_notes(config: dict, *, dry_run: bool = False):
-    ai_notes_dir = Path(config["notes_vault_path"]).expanduser() / "ai_notes"
+    ai_notes_dir = Path(config["notes_vault_path"]).expanduser().resolve() / "ai_notes"
     state_path = get_relationships_path(config)
     previous = _load_pairs(state_path)
     indexed = index_note_documents(ai_notes_dir, get_ai_note_index_path(config), read_only=True)
@@ -228,6 +229,28 @@ def generate_related_notes(config: dict, *, dry_run: bool = False):
                         len(checked), sum(record["reason"] is not None for record in checked))
         except OSError as exc:
             logger.warning("无法保存笔记关联：%s", exc)
+            pairs = previous
+    if not dry_run:
+        write_verified_links(ai_notes_dir, indexed, sections, _verified_pairs(pairs, sections, evidence))
+
+
+def _verified_pairs(pairs, sections, evidence):
+    for (left, right), record in pairs.items():
+        if (record["reason"] and left in evidence and right in evidence
+                and sections[left][1]["source"] != sections[right][1]["source"]
+                and record["fingerprints"] == [evidence[left][1], evidence[right][1]]):
+            yield left, right, record["reason"]
+
+
+def refresh_obsidian_links(config: dict):
+    """Remove stale links after a single-note refresh without using a model."""
+    ai_notes_dir = Path(config["notes_vault_path"]).expanduser().resolve() / "ai_notes"
+    pairs = _load_pairs(get_relationships_path(config))
+    indexed = index_note_documents(ai_notes_dir, get_ai_note_index_path(config), read_only=True)
+    sections = unique_sections(indexed)
+    endpoints = {key for pair, record in pairs.items() if record["reason"] for key in pair if key in sections}
+    evidence = _section_evidence(ai_notes_dir, indexed, sections, endpoints)
+    write_verified_links(ai_notes_dir, indexed, sections, _verified_pairs(pairs, sections, evidence))
 
 
 def related_sections(state_path, ai_notes_dir, indexed, sections, document_path, document_bodies):
@@ -239,12 +262,8 @@ def related_sections(state_path, ai_notes_dir, indexed, sections, document_path,
              and sections[pair[0]][1]["source"] != sections[pair[1]][1]["source"]}
     evidence = _section_evidence(ai_notes_dir, indexed, sections, {key for pair in pairs for key in pair},
                                  loaded={document_path: document_bodies})
-    for pair, record in pairs.items():
-        if (not all(key in evidence for key in pair)
-                or record["fingerprints"] != [evidence[key][1] for key in pair]):
-            continue
-        left, right = pair
+    for left, right, reason in _verified_pairs(pairs, sections, evidence):
         for source, target in ((left, right), (right, left)):
             if source in document_bodies:
-                links.setdefault(source, []).append((sections[target][1], record["reason"]))
+                links.setdefault(source, []).append((sections[target][1], reason))
     return {key: sorted(items, key=lambda item: item[0]["source"], reverse=True) for key, items in links.items()}
