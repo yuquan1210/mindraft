@@ -1109,3 +1109,7 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 使用 `seeded-history` 的隔离合成场景，测试 `deepseek-v4-flash` 的真实场景导演。第一个计时写作样本返回空文本字段，自动重试一次后仍被校验拒绝。加入计时前自我提醒的第二个样本通过校验并选中桌面计时器，零重试。
 - 离线 `python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 116 项，`node --test tests/world/*.test.mjs` 通过 14 项。原始 PNG 可从随附的 Swift 导出脚本逐字节复现。
 - `python -m tests.world.browser_smoke --channel chrome --output <临时目录>` 在 800px 和 1200px 通过。另检查 1200px 桌面和 390px 双倍像素密度窄屏。新物件正常加载，角色可到达交互站点。模拟缺失计时器 PNG 时回退到原有离线示例。见[脱敏后的真实存档](screenshots/option-a-prop-pilot/real-existing-1200.png)、[桌面道具预览](screenshots/option-a-prop-pilot/prop-pilot-1200.png)和[窄屏道具预览](screenshots/option-a-prop-pilot/prop-pilot-390.png)。
+
+### 2026-12-12 Git 交付流程
+
+- 移除 `AGENTS.md` 对 Git 操作的逐次人工审批要求，同步更新人机协作指南。按阶段选择分支，验证后提交、推送并创建 PR。
