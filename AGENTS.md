@@ -89,7 +89,25 @@ python -m pytest tests/           # 测试（test_llm_real.py 有配置 key 时�
 
 - 实现新功能前：读本文件 → 按阶段精读 `doc/Mindraft.md` §9 对应 Phase 的目标与验收标准 → 需要决策依据时查 `doc/mindraft-log.md` 的 ADR。
 - 数据结构与代码细节以 `scripts/` 实际代码为准（`memory_state.py` 定义记忆字段，`schemas.py` 定义校验契约，`process_notes.py` 定义处理流程），不要凭文档中的示例代码实现。
+- 遇到设计或实现问题，先查项目已有证据，再在线搜索同类游戏、设计工具或项目中的相似问题。优先看官方文档、开发者记录、源代码和论文。对照 Mindraft 的网格、交互、数据兼容和交付范围，判断这些做法适用的条件与代价。优先复用适用的做法，有明确缺口时再设计新的方案。
 - 验证改动时按下方 PR 验收规则选择相关自动化测试、真实 vault 场景和合成场景。需要纯离线 Python 回归时，可用 `python -m pytest tests/ --ignore=tests/test_llm_real.py`。
+
+## 像素世界持续开发
+
+### 美术比例与渲染
+
+- **以 Option A 的实际 Dashboard 画面为基准。** 沿用正交俯视视角、中性室内底色和清晰的像素轮廓。当前房间为 16×12 格，每格 16 逻辑像素，居民帧为 16×24 逻辑像素。用[已确认的家具比例图](doc/screenshots/pixel-world-option-a/furniture-scale.png)比对新物件。参考尺寸和当前导出倍率见[素材说明](dashboard/assets/README.md)，实际尺寸以[素材清单](dashboard/assets/assets_manifest.json)为准。
+- **分别核对角色比例、地面占地和放置锚点。** 用相同镜头和地面基准把新物件与角色、相近家具并排查看。检查椅面与桌面的关系、不同茶具的相对大小、物件脚点落在哪里，以及它会占用哪些可走格。新地面位置按物件占地和路径校验，桌面和墙面使用房间锚点。仍需在房间内核对深度、遮挡、承托家具与站点。
+- **区分逻辑尺寸、PNG 分辨率和显示缩放。** Option A 目前按 `sprite_scale: 4` 导出，房间 PNG 为 1024×768。逻辑网格用于摆放与寻路，脚点决定前后遮挡，显示尺寸由 Dashboard 适配。调整清晰度时从高分辨率源图重新导出，并用真实浏览器对比边缘与细节。初次直接用最近邻缩至 1× 产生断线，2× 滤波版仍偏软，4× 导出通过了实际视口复核。调整采样或分辨率时同时看桌面、窄屏和高像素密度屏幕。
+
+### 批次交付与兼容
+
+- **按可用的独立物件累计。** 首个目标是 1,000 件，分 10 批推进，每批可以分小版本上线。入库时记录稳定 ID、适用槽位、交互、可用于重导出的源图及设置、来源和许可。概念预览经用户确认后，仍需完成运行时导出、清单登记及房间验证，才计入已交付目录。
+- **房间由笔记与记忆驱动。** 导演根据已有证据选素材，代码决定兼容且可达的放置位置，每次最多新增一件。缺少合适位置时继续更新行为。目录扩大时检查候选输入规模，按习惯证据、占地、锚点和可达性筛选，并按需加载场景使用的图像。
+- **优先做兼容的素材更新。** 追加素材时沿用兼容的清单版本，保留已发布 ID 与已有交互。改变房间、槽位、碰撞占地或已保存物件的引用时，先用旧存档验证升级方案并保留场景演化记录。迁移失败时保留原状态并报告原因。若用户明确选择重新开始房间，使用仅重置场景的 `--reset-world`。笔记、分析产物和记忆继续供新场景使用。
+- **在实际 Dashboard 验收。** 素材和渲染变更检查 PNG 尺寸、透明边缘、角色比例、走动与遮挡，并打开受影响的现有场景。布局或导演变更补查站点可达、证据匹配、满槽及降级行为。按下方 PR 规则运行相关自动化测试并提供脱敏截图。仅调整展示时可复用真实 vault 的已有场景。
+
+外部参考见 [Unity 像素对齐](https://docs.unity.com/en-us/engine/6000.7/manual/unity2d/2d-urp/2d-pixelperfect/prep-sprites)、[Godot 分辨率与整数缩放](https://docs.godotengine.org/en/stable/tutorials/rendering/multiple_resolutions.html)、[Tiled 锚点与碰撞](https://docs.mapeditor.org/en/latest/manual/editing-tilesets/)、[LimeZu 室内素材分批](https://limezu.itch.io/moderninteriors)、[Unity 稳定素材引用](https://docs.unity.com/en-us/engine/6000.0/manual/assets-and-media/import-assets/asset-metadata)和 [Factorio 存档迁移](https://lua-api.factorio.com/latest/auxiliary/migrations.html)。
 
 ## 阶段分支与 PR
 

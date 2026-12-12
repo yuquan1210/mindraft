@@ -33,6 +33,34 @@ test('sprite density does not affect scene geometry or playback', () => {
     assert.throws(() => compileScene(scene, {...manifest, sprite_scale: 0}), /Unsupported sprite scale/);
 });
 
+test('mounted props share existing stations and floor props use a two-dimensional footprint', () => {
+    const layered = structuredClone(scene);
+    const mounts = manifest.rooms[scene.room.asset_id].mounts;
+    for (const [slotId, assetId] of [['desk-surface', 'desk-plant'], ['wall-left', 'wall-photo']]) {
+        layered.room.slots[slotId] = {x: 0, y: 0, width: 1, height: 1, ...mounts[slotId]};
+        layered.props.push({id: `prop-${slotId}`, slot_id: slotId, asset_id: assetId});
+    }
+    layered.room.slots['floor-13-3'] = {type: 'surface', x: 13, y: 3, width: 2, height: 1, station_id: 'at-floor-13-3'};
+    layered.room.stations['at-floor-13-3'] = [13, 4];
+    layered.props.push({id: 'prop-floor-13-3', slot_id: 'floor-13-3', asset_id: 'cleaning-caddy'});
+    layered.script = [
+        {action: 'walk_to', station_id: 'at_desk'},
+        {action: 'interact', prop_id: 'prop-desk-surface', interaction: 'tend', seconds: 2},
+        {action: 'walk_to', station_id: 'at-floor-13-3'},
+        {action: 'interact', prop_id: 'prop-floor-13-3', interaction: 'clean', seconds: 2},
+    ];
+    const plan = compileScene(layered, manifest);
+    assert.equal(plan.props.length, 5);
+    assert.deepEqual(plan.steps.filter(step => step.animation === 'interact').map(step => step.point),
+        [scene.room.stations.at_desk, [13, 4]]);
+
+    const noDesk = structuredClone(layered);
+    noDesk.props = noDesk.props.filter(prop => prop.id !== 'prop-desk');
+    assert.throws(() => compileScene(noDesk, manifest), /Invalid tabletop host/);
+    layered.room.slots['floor-13-3'].width = 1;
+    assert.throws(() => compileScene(layered, manifest), /Prop does not fit slot|Prop footprint/);
+});
+
 for (const fixture of read('./invalid-fixtures.json')) {
     test(fixture.name, () => {
         const inputs = structuredClone({scene, manifest});

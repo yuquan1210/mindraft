@@ -1093,3 +1093,11 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 ### Option A 家具比例校准
 
 - 按用户选择的紧凑方案调整书桌，并进一步缩小茶桌及茶具、阅读扶手椅。三件的逻辑 PNG 尺寸分别为 34×35、19×14、22×25。使用同一地面基准展示 16×24 角色、三件校准素材和 26×38 书架，作为后续批次的比例参考。见 [Dashboard 同一地面基准的比例截图](screenshots/pixel-world-option-a/furniture-scale.png)。
+
+### Option A 分层摆放
+
+- 参考 [Stardew Valley 的桌面物件](https://www.stardewvalley.net/stardew-valley-1-4-update-full-changelog/)、[Factorio 的占地规格](https://lua-api.factorio.com/latest/prototypes/EntityPrototype.html)及 [Stanford 的家具与通行研究](https://graphics.stanford.edu/projects/furniture/)。新增桌面手记、桌面盆栽、墙面相框和墙面日历。桌面与墙面使用房间锚点，桌面物件复用承托家具的站点，挂饰无需占用地面。
+- 按素材占地在可用地面找位置，并验证入口可达所有站点。旧预设槽位和物件 ID 继续有效，新的候选超出预设槽位时可以在空地补位。导演提交素材 ID，后端决定位置。新槽位、站点和道具一起写入演化记录，旧记录按原结构回放。
+- 使用隔离的真实 vault 记忆与原有场景执行 `scripts.scene.generate_scene`。DeepSeek `deepseek-v4-flash` 对最终版本的一份真实记忆调用一次且无重试，更新行为时保留旧场景和演化记录。相同输入再次调用命中缓存。清晰的合成桌面养护习惯触发盆栽一次调用，使用桌面锚点。
+- Python 离线 116 项与 Node 14 项回归通过。Chrome smoke 验证 800px 与 1200px。用同一渲染器核对 12 件物件的合成场景和真实 vault 的现有场景。见[桌面分层摆放](screenshots/pixel-world-placement/layered-room-1200.png)、[窄屏分层摆放](screenshots/pixel-world-placement/layered-room-390.png)及[升级后的真实场景](screenshots/pixel-world-placement/real-vault-room.png)。
+- `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 通过。固定响应核对增量处理、场景导出恢复、历史保留与相同输入零调用。

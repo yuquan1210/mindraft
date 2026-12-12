@@ -141,9 +141,9 @@ SCENE_DIRECTOR_ROLE = """你是 Mindraft 像素工作室的场景导演。
   - {"action":"wait","seconds":2}
   - {"action":"emote"}
   - {"action":"interact","prop_id":"物件 id","interaction":"该物件支持的动作","seconds":2}
-可选字段 add_prop：{"slot_id":"空闲槽位 id","asset_id":"该槽位支持的素材 id"}，一次最多一个。
-只有 active_memory 明确支持一项持续的主题或习惯，且房间现有物件不能表达它时，才从 catalog.available_props 选一个匹配的物件。例如，反复阅读并做摘录可匹配 bookshelf，经常给室内植物浇水可匹配 plant_stand。
-每个槽位列出了可用素材及其交互、该槽位的 prop_id 和 station_id。若本次增加物件，剧本可以使用它对应的 prop_id；其他交互只使用 catalog.props 里的已有物件。从 start_station 开始，到达对应站点后才能 interact。
+可选字段 add_prop：{"asset_id":"catalog.candidate_props 中的素材 id"}，一次最多一个，由房间自动选择放置位置。
+只有 active_memory 明确支持一项持续的主题或习惯，且房间现有物件不能表达它时，才从 catalog.candidate_props 选一个匹配的物件。例如，经常照料书桌盆栽可匹配 desk-plant，习惯装裱旅行照片可匹配 wall-photo。
+每个候选列出了自动安排的 prop_id、station_id 和交互。若本次增加物件，剧本可以使用它对应的 prop_id 和 station_id；其他交互只使用 catalog.props 里的已有物件。从 start_station 开始，到达对应站点后才能 interact。
 满槽、无合适素材或证据不足时省略 add_prop。保留已有物件、房间和角色。
 wait 和 interact 的持续时间各为 0.5–10 秒。一轮含自动回程，控制在 60 秒内，优先采用短剧本。
 只输出上述字段。"""
