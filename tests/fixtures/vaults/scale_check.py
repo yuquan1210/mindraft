@@ -112,9 +112,10 @@ def exercise(root, size, *, single_file=False):
 
     def evaluate_links(system, user):
         payload = json.loads(user)
-        return {"links": [{"pair": int(number), "reason": "同一 ATLAS-37 清单的交接记录"}
+        return {"links": [{"pair": int(number), "reason": "同一 ATLAS-37 清单的交接记录",
+                           "evidence": [3, 3]}
                           for number, ids in payload["pairs"].items()
-                          if all("ATLAS-37" in payload["sections"][str(key)]["text"] for key in ids)]}
+                          if all("ATLAS-37" in payload["sections"][str(key)]["lines"]["3"] for key in ids)]}
 
     linker.chat_json.side_effect = evaluate_links
     summary.chat_json.return_value = {

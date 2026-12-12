@@ -9,7 +9,7 @@
 
 **当前阶段**：Phase 1–3 ✅ 完成，用户于 2026-09-12 确认 API 配置与人工测试通过。Phase 4A.1 独立离线预览（PR #4）、4A.2 Dashboard 集成（PR #5）、4B 记忆驱动行为（PR #7）和 4C 有限增量进化（PR #9）均已合并。用户于 2026-12-07 验收像素世界 MVP（ADR-019）。分类浏览已合并（PR #10），用户于 2026-12-11 确认将单文件布局设为默认（ADR-020）。
 **实现方式**：Vibe-coding — AI 实现，人工审查 + 指挥
-**最后更新**：2026-12-11
+**最后更新**：2026-12-12
 
 ---
 
@@ -249,7 +249,7 @@
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
 | Phase 5 前：笔记分类浏览与产物整理 | 分类浏览与单文件默认布局已合并，日内续写已实现 | — | 分类浏览、单文件布局、稳定片段 ID、草稿重试、单篇刷新 |
-| Phase 5：笔记关联与链接增强 | Dashboard 相关笔记已实现，待 PR 验收 | — | 按片段 ID 关联、关联原因、Dashboard 双向链接；后续规划 Obsidian 链接、URL 摘要和关系图 |
+| Phase 5：笔记关联与链接增强 | Dashboard 相关笔记已合并（PR #13） | 2026-12-11 | 按片段 ID 关联、关联原因、Dashboard 双向链接；后续规划 Obsidian 链接、URL 摘要和关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
 
@@ -1035,3 +1035,16 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - Dashboard 在有相关片段的正文下展示双向跳转、标题和关联理由。通过稳定 ID 解析移动后的生成文件。编辑内容、丢失文件或重复 ID 导致目标无法可靠解析时，页面隐藏关联。浏览流程和 `--refresh-note` 继续使用各自的既有入口，下一次常规分析核对变化后的内容。
 - 在真实 vault 隔离副本运行 `run.py --analyze`，对 21 篇原笔记的 73 个生成片段选出 73 对候选。DeepSeek `deepseek-v4-flash` 用 7 批评估候选，实际 8 次调用，含 1 次自动重试，建立 30 对关联。用 Chrome 核对两篇关于 Mindraft 的记录及理由，双向跳转到对应段落，并验证生成文件移动后定位仍有效。无需刷新时再次分析零次关联模型调用。原 vault 与复制的原笔记校验和一致。见[真实 vault 桌面关联与脱敏理由](screenshots/phase-5a-related-notes/real-vault-related-note-desktop.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 99 项，`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-related-browser-final` 验证窄屏链接、键盘跳转及无匹配状态。见[窄屏相关笔记](screenshots/phase-5a-related-notes/related-notes-mobile.png)和[同主题但无直接关联](screenshots/phase-5a-related-notes/related-notes-empty-mobile.png)。`.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 与 `--notes 5000 --single-file` 均验证初次匹配、缓存复用、增量分析及重试恢复。
+
+### 2026-12-12 Phase 5A 关联匹配复核
+
+- 保留每个片段按标题与摘要筛选的三个候选名额，另加两个正文候选名额。正文节选排除 Markdown 注释。少见的完整术语可独立入选，中文正文用较长的连续字串减少泛词影响。模型每批核对至多四对，接受关联时必须为两端各返回有效的证据行编号。核验规则参与指纹计算，旧结果会重新核验。失败批次保留供下次重试所需的记录，过期结果在 Dashboard 隐藏。
+- 在真实 vault 的隔离副本调用 `generate_related_notes`，复用 21 篇生成笔记和 73 个片段。DeepSeek `deepseek-v4-flash` 完成 32 批、128 对核验，35 次模型调用含 3 次应用重试，另有 1 次 SDK 传输重试。最终确认 28 对关联，保留原 19 对中的 14 对。再跑零次模型调用，状态文件逐字节一致。原 vault 与副本笔记校验和一致。
+- Chrome 验证三个漏配场景恢复双向跳转，两个原有弱配对均未展示，并复查三条应保留的关联。抽查仍发现两次独立的日常做饭被关联，模型仍可能把重复活动判断为后续。见[桌面恢复项目关联](screenshots/phase-5a-matching/restored-project-link-desktop.png)和[窄屏过滤重复活动](screenshots/phase-5a-matching/rejected-routine-link-mobile.png)，均已逐字脱敏。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 106 项，包含三类漏配、两类弱配、证据编号校验与缓存重试。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
+
+### 2026-12-12 分类笔记分页与段落阅读
+
+- 分类笔记每页最多 50 条，列表上方显示当前页与总页数，多页列表的顶部和底部均可翻页。筛选变化回到第一页。页码、领域和子类写入 URL，浏览器历史与段落阅读页的返回入口可恢复该位置。
+- 打开分类段落、查看 Markdown 和返回分类笔记使用带无障碍名称的图标。段落在原标签页打开，阅读页展示当前段落及其相关笔记，同篇其他段落从折叠入口打开。段落 ID 序号超过 5 时仍可从分类列表读取和打开。
+- Chrome 使用已有真实 vault 产物核对了两页分别显示 50 和 23 条，确认打开图标、窄屏阅读、相关笔记和返回第二页。笔记和状态文件校验和一致，过程无需模型调用。见[桌面分类第二页](screenshots/phase-5a-matching/category-page-2-desktop.png)与[窄屏段落阅读页](screenshots/phase-5a-matching/section-reader-mobile.png)。合成浏览器场景覆盖了 101 条的分页边界、筛选恢复、同篇跳转、缺正文和空分类。离线 Python 106 项和 Node 10 项均通过。

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>分类笔记 · Mindraft</title>
     <script src="theme.js?v=20261211"></script>
-    <link rel="stylesheet" href="style.css?v=20261211">
+    <link rel="stylesheet" href="style.css?v=20261212">
 </head>
 <body>
     <a class="skip-link" href="#note-browser">跳到主要内容</a>
@@ -26,11 +26,13 @@
             <label>领域 <select id="note-domain"></select></label>
             <label>子类 <select id="note-subcategory"></select></label>
         </div>
-        <p id="note-browser-status" class="note-meta" role="status">正在加载分类笔记…</p>
+        <div class="note-list-toolbar">
+            <p id="note-browser-status" class="note-meta" role="status">正在加载分类笔记…</p>
+            <nav id="note-page-top" class="note-pager" aria-label="分类笔记分页" hidden></nav>
+        </div>
         <ol id="note-browser-list" class="note-browser-list"></ol>
-        <button id="note-browser-more" class="icon-button note-browser-more" type="button"
-            data-icon="more" aria-label="显示更多笔记" title="显示更多笔记" aria-controls="note-browser-list" hidden></button>
+        <nav id="note-page-bottom" class="note-pager" aria-label="列表底部分页" hidden></nav>
     </main>
-    <script type="module" src="note-browser.mjs?v=20261211"></script>
+    <script type="module" src="note-browser.mjs?v=20261212"></script>
 </body>
 </html>

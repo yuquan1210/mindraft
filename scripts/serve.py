@@ -7,7 +7,7 @@ from html import escape
 from io import BytesIO
 from pathlib import Path
 from time import time_ns
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from scripts.memory_state import load_memory
 from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies, section_href
@@ -67,7 +67,7 @@ def make_handler(config, dashboard_dir):
             request = urlsplit(self.path)
             route = request.path
             if route.startswith(SECTION_ROUTE):
-                return self._send_note_section(route.removeprefix(SECTION_ROUTE), request.query == "body=1")
+                return self._send_note_section(route.removeprefix(SECTION_ROUTE), request.query)
             if route == "/runtime-config.json":
                 return self._send_content(runtime_config, "application/json; charset=utf-8")
             if route == "/note-catalog.json":
@@ -81,7 +81,7 @@ def make_handler(config, dashboard_dir):
                                           "application/json; charset=utf-8")
             return super().send_head()
 
-        def _send_note_section(self, section_id, body_only):
+        def _send_note_section(self, section_id, query):
             if not SECTION_ID.fullmatch(section_id):
                 self.send_error(404, "Generated section not found")
                 return None
@@ -91,7 +91,7 @@ def make_handler(config, dashboard_dir):
             if match is None:
                 self.send_error(404, "Generated section not found")
                 return None
-            path, _ = match
+            path, entry = match
             entries = indexed[path][1]
             try:
                 bodies = read_section_bodies(ai_notes_dir / path, {entry["section_id"] for entry in entries})
@@ -100,41 +100,51 @@ def make_handler(config, dashboard_dir):
             if section_id not in bodies:
                 self.send_error(404, "Generated section not found")
                 return None
-            if body_only:
+            if query == "body=1":
                 return self._send_content(bodies[section_id].encode("utf-8"), "text/plain; charset=utf-8")
 
-            entries = [entry for entry in entries if entry["section_id"] in bodies]
-            filename = Path(entries[0]["source"]).stem
-            title = escape(filename)
-            related = related_sections(get_relationships_path(config), ai_notes_dir, indexed, documents, path, bodies)
-            sections = []
-            links = []
-            for entry in entries:
-                anchor = entry["section_id"]
-                heading = escape(entry["title"] or filename)
-                category = escape(f'{entry["category"]} / {entry["subcategory"]}')
-                links.append(f'<li><a href="#{anchor}">{heading}</a></li>')
-                related_links = []
-                for target, reason in related.get(anchor, [])[:5]:
-                    target_title = escape(target["title"] or Path(target["source"]).stem)
-                    href = section_href(target["section_id"])
-                    related_links.append(f'<li><a href="{href}">{target_title}</a><p>{escape(reason)}</p></li>')
-                related_html = (f'<aside class="related-notes" aria-labelledby="related-{anchor}">'
-                                f'<h3 id="related-{anchor}">相关笔记</h3><ul>{"".join(related_links)}</ul></aside>'
-                                if related_links else "")
-                sections.append(f'<section id="{anchor}"><h2>{heading}</h2>'
-                                f'<p>{category}</p><pre>{escape(bodies[anchor])}</pre>{related_html}</section>')
+            params = parse_qs(query)
+            context = urlencode({name: params[name][0] for name in ("domain", "subcategory", "page") if name in params})
+            search = f"?{context}" if context else ""
+            filename = Path(entry["source"]).stem
+            heading = escape(entry["title"] or filename)
+            category = escape(" / ".join(filter(None, (entry["category"], entry["subcategory"]))))
+            related = related_sections(get_relationships_path(config), ai_notes_dir, indexed, documents, path,
+                                       {section_id: bodies[section_id]})
+            related_links = []
+            for target, reason in related.get(section_id, [])[:5]:
+                target_title = escape(target["title"] or Path(target["source"]).stem)
+                href = escape(section_href(target["section_id"], query=context))
+                related_links.append(f'<li><a href="{href}">{target_title}</a><p>{escape(reason)}</p></li>')
+            related_html = ('<aside class="related-notes" aria-labelledby="related-notes-heading">'
+                            f'<h2 id="related-notes-heading">相关笔记</h2><ul>{"".join(related_links)}</ul></aside>'
+                            if related_links else "")
+            siblings = []
+            for sibling in entries:
+                anchor = sibling["section_id"]
+                if anchor == section_id or anchor not in bodies:
+                    continue
+                href = escape(section_href(anchor, query=context))
+                siblings.append(f'<li><a href="{href}">{escape(sibling["title"] or filename)}</a></li>')
+            sibling_html = ('<details class="note-siblings"><summary>同篇其他段落</summary>'
+                            f'<ul>{"".join(siblings)}</ul></details>' if siblings else "")
             markdown_url = quote(f"/ai_notes/{path.as_posix()}")
             page = f"""<!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Mindraft</title><script src="/theme.js?v=20261211"></script>
-<link rel="stylesheet" href="/style.css?v=20261211"></head>
-<body><main class="page-width journal note-document">
-<header class="journal-heading"><h1>{title}</h1>
-<button class="icon-button" data-theme-toggle type="button" hidden></button></header>
-<p><a href="/notes.html">分类笔记</a> · <a href="{markdown_url}">查看 Markdown 文件</a></p>
-<nav aria-label="分类段落"><ul>{''.join(links)}</ul></nav>{''.join(sections)}</main></body></html>"""
+<title>{heading} · Mindraft</title><script src="/theme.js?v=20261211"></script>
+<link rel="stylesheet" href="/style.css?v=20261212"></head>
+<body><main class="page-width note-document">
+<header class="note-reader-toolbar">
+<a class="icon-button" data-icon="back" href="/notes.html{escape(search)}" aria-label="返回分类笔记" title="返回分类笔记"></a>
+<span class="note-meta">{escape(filename)}</span>
+<div class="note-reader-actions">
+<a class="icon-button" data-icon="file" href="{markdown_url}" aria-label="查看 Markdown 文件" title="查看 Markdown 文件"></a>
+<button class="icon-button" data-theme-toggle type="button" hidden></button>
+</div></header>
+<section id="{section_id}" class="note-reader-section"><h1>{heading}</h1>
+<p class="note-meta">{category}</p><pre>{escape(bodies[section_id])}</pre>{related_html}</section>
+{sibling_html}</main></body></html>"""
             return self._send_content(page.encode("utf-8"), "text/html; charset=utf-8")
 
         def _send_content(self, content, content_type):

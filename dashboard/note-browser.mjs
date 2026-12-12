@@ -1,6 +1,6 @@
 import {domainLabels, domains, fetchJson, formatNoteTitle, showDashboardTitle} from './shared.mjs';
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 50;
 
 function generatedNoteHref(path) {
     if (typeof path !== 'string' || !path.endsWith('.md')) return null;
@@ -16,7 +16,7 @@ function setOptions(select, allLabel, values) {
     }
 }
 
-function makeNoteRow(note) {
+function makeNoteRow(note, search) {
     const row = document.createElement('li');
     const details = document.createElement('details');
     const heading = document.createElement('summary');
@@ -42,11 +42,20 @@ function makeNoteRow(note) {
     const content = document.createElement('p');
     content.className = 'note-browser-body';
     const openNote = document.createElement('a');
-    openNote.href = note.href;
-    openNote.target = '_blank';
-    openNote.rel = 'noopener';
-    openNote.textContent = note.sectionUrl ? '打开分类段落' : '打开生成笔记';
-    details.append(heading, content, openNote);
+    openNote.className = 'icon-button';
+    openNote.dataset.icon = note.sectionUrl ? 'forward' : 'file';
+    const label = note.sectionUrl ? '打开分类段落' : '打开生成笔记';
+    openNote.setAttribute('aria-label', label);
+    openNote.title = label;
+    openNote.href = note.sectionUrl ? `${note.sectionUrl}${search}#${note.section_id}` : note.href;
+    if (!note.sectionUrl) {
+        openNote.target = '_blank';
+        openNote.rel = 'noopener';
+    }
+    const actions = document.createElement('div');
+    actions.className = 'note-row-actions';
+    actions.append(openNote);
+    details.append(heading, content, actions);
     row.append(details);
 
     let loading = false;
@@ -73,6 +82,24 @@ function makeNoteRow(note) {
     return row;
 }
 
+function makePager(nav) {
+    const [previous, next] = [['previous', '上一页'], ['next', '下一页']].map(([icon, label]) => {
+        const button = document.createElement('button');
+        button.className = 'icon-button';
+        button.type = 'button';
+        button.dataset.icon = icon;
+        button.setAttribute('aria-label', label);
+        button.setAttribute('aria-controls', 'note-browser-list');
+        button.title = label;
+        return button;
+    });
+    const indicator = document.createElement('span');
+    indicator.className = 'note-page-indicator';
+    if (nav.id === 'note-page-top') indicator.setAttribute('aria-live', 'polite');
+    nav.append(previous, indicator, next);
+    return {nav, previous, next, indicator};
+}
+
 async function showNoteBrowser() {
     const status = document.getElementById('note-browser-status');
     const data = await fetchJson('/note-catalog.json', {signal: AbortSignal.timeout(15_000)});
@@ -80,9 +107,9 @@ async function showNoteBrowser() {
         .filter(note => domains.includes(note?.category))
         .map(note => {
             const sectionId = note.section_id;
-            const sectionUrl = typeof sectionId === 'string' && /^section-[0-9a-f]{32}-[1-5]$/.test(sectionId)
+            const sectionUrl = typeof sectionId === 'string' && /^section-[0-9a-f]{32}-[1-9][0-9]*$/.test(sectionId)
                 ? `/note-sections/${sectionId}` : null;
-            return {...note, sectionUrl, href: sectionUrl ? `${sectionUrl}#${sectionId}` : generatedNoteHref(note.path)};
+            return {...note, sectionUrl, href: sectionUrl || generatedNoteHref(note.path)};
         })
         .filter(note => note.href);
     if (!notes.length) {
@@ -93,30 +120,35 @@ async function showNoteBrowser() {
     const domainSelect = document.getElementById('note-domain');
     const subSelect = document.getElementById('note-subcategory');
     const list = document.getElementById('note-browser-list');
-    const more = document.getElementById('note-browser-more');
-    let matching = [];
+    const topPager = makePager(document.getElementById('note-page-top'));
+    const bottomPager = makePager(document.getElementById('note-page-bottom'));
+    let currentPage = 1;
 
-    function showMore() {
-        const start = list.children.length;
-        for (const note of matching.slice(start, start + PAGE_SIZE)) {
-            list.append(makeNoteRow(note));
-        }
-        const shown = list.children.length;
-        more.hidden = shown >= matching.length;
-        if (!matching.length) {
-            status.textContent = '此分类下没有生成笔记。';
-        } else if (more.hidden) {
-            status.textContent = `${matching.length} 条笔记`;
-        } else {
-            status.textContent = `已显示 ${shown} 条，共 ${matching.length} 条`;
-        }
-    }
-
-    function applyFilters() {
-        matching = notes.filter(note => (!domainSelect.value || domainSelect.value === note.category)
+    function render(requestedPage, historyMethod) {
+        const matching = notes.filter(note => (!domainSelect.value || domainSelect.value === note.category)
             && (!subSelect.value || subSelect.value === note.subcategory));
-        list.replaceChildren();
-        showMore();
+        const totalPages = Math.ceil(matching.length / PAGE_SIZE);
+        currentPage = Math.min(Math.max(1, requestedPage), totalPages || 1);
+
+        const params = new URLSearchParams();
+        if (domainSelect.value) params.set('domain', domainSelect.value);
+        if (subSelect.value) params.set('subcategory', subSelect.value);
+        if (currentPage > 1) params.set('page', String(currentPage));
+        const search = params.size ? `?${params}` : '';
+        if (search !== window.location.search) {
+            window.history[historyMethod](null, '', `${window.location.pathname}${search}${window.location.hash}`);
+        }
+
+        const start = (currentPage - 1) * PAGE_SIZE;
+        list.replaceChildren(...matching.slice(start, start + PAGE_SIZE).map(note => makeNoteRow(note, search)));
+        status.textContent = matching.length ? `${matching.length} 条笔记` : '此分类下没有生成笔记。';
+        for (const {nav, previous, next, indicator} of [topPager, bottomPager]) {
+            indicator.textContent = `第 ${currentPage} / ${totalPages} 页`;
+            previous.hidden = next.hidden = totalPages < 2;
+            previous.disabled = currentPage <= 1;
+            next.disabled = currentPage >= totalPages;
+            nav.hidden = totalPages < (nav === topPager.nav ? 1 : 2);
+        }
     }
 
     function updateSubcategories() {
@@ -124,18 +156,39 @@ async function showNoteBrowser() {
         const categories = [...new Set(available.map(note => note.subcategory).filter(Boolean))].sort();
         setOptions(subSelect, '全部子类', categories.map(name => [name, name]));
         subSelect.disabled = categories.length === 0;
-        applyFilters();
+    }
+
+    function restoreLocation() {
+        const params = new URLSearchParams(window.location.search);
+        const domain = params.get('domain');
+        domainSelect.value = domains.includes(domain) ? domain : '';
+        updateSubcategories();
+        subSelect.value = params.get('subcategory') || '';
+        if (subSelect.selectedIndex === -1) subSelect.value = '';
+        const page = params.get('page');
+        render(/^\d+$/.test(page) ? Number(page) : 1, 'replaceState');
+    }
+
+    function changePage(step) {
+        render(currentPage + step, 'pushState');
+        const preferred = step > 0 ? topPager.next : topPager.previous;
+        const fallback = step > 0 ? topPager.previous : topPager.next;
+        (preferred.disabled ? fallback : preferred).focus({preventScroll: true});
+        window.scrollTo(0, 0);
     }
 
     setOptions(domainSelect, '全部领域', domains.map(domain => [domain, domainLabels[domain]]));
-    domainSelect.addEventListener('change', updateSubcategories);
-    subSelect.addEventListener('change', applyFilters);
-    more.addEventListener('click', () => {
-        const firstNew = list.children.length;
-        showMore();
-        list.children[firstNew]?.querySelector('summary')?.focus();
+    domainSelect.addEventListener('change', () => {
+        updateSubcategories();
+        render(1, 'pushState');
     });
-    updateSubcategories();
+    subSelect.addEventListener('change', () => render(1, 'pushState'));
+    for (const {previous, next} of [topPager, bottomPager]) {
+        previous.addEventListener('click', () => changePage(-1));
+        next.addEventListener('click', () => changePage(1));
+    }
+    window.addEventListener('popstate', restoreLocation);
+    restoreLocation();
     document.getElementById('note-filters').hidden = false;
 }
 
