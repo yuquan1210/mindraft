@@ -10,12 +10,41 @@ from time import time_ns
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from scripts.memory_state import load_memory
+from scripts.note_graph import render_note_graph
 from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies, section_href
 from scripts.recent_notes import build_note_catalog, index_note_documents, unique_sections
 from scripts.related_notes import related_sections
 from scripts.utils import get_ai_note_index_path, get_memory_path, get_relationships_path, pixel_world_enabled
 
 logger = logging.getLogger("mindraft")
+
+
+def _render_note_reader(entry, entries, bodies, links, context, heading):
+    section_id = entry["section_id"]
+    filename = Path(entry["source"]).stem
+    category = escape(" / ".join(filter(None, (entry["category"], entry["subcategory"]))))
+    graph_href = section_href(section_id, query="&".join(filter(None, (context, "view=graph"))))
+    graph_link = f'<a class="note-graph-link" href="{escape(graph_href)}">查看关系图</a>' if links else ""
+    related_items = []
+    for target, reason in links[:5]:
+        target_title = escape(target["title"] or Path(target["source"]).stem)
+        href = escape(section_href(target["section_id"], query=context))
+        related_items.append(f'<li><a href="{href}">{target_title}</a><p>{escape(reason)}</p></li>')
+    related_html = ('<aside class="related-notes" aria-labelledby="related-notes-heading">'
+                    f'<h2 id="related-notes-heading">相关笔记</h2><ul>{"".join(related_items)}</ul></aside>'
+                    if related_items else "")
+    siblings = []
+    for sibling in entries:
+        anchor = sibling["section_id"]
+        if anchor == section_id or anchor not in bodies:
+            continue
+        href = escape(section_href(anchor, query=context))
+        siblings.append(f'<li><a href="{href}">{escape(sibling["title"] or filename)}</a></li>')
+    sibling_html = ('<details class="note-siblings"><summary>同篇其他段落</summary>'
+                    f'<ul>{"".join(siblings)}</ul></details>' if siblings else "")
+    return f"""<section id="{section_id}" class="note-reader-section">
+<div class="note-reader-heading"><div><h1>{heading}</h1><p class="note-meta">{category}</p></div>{graph_link}</div>
+<pre>{escape(bodies[section_id])}</pre>{related_html}</section>{sibling_html}"""
 
 
 def make_handler(config, dashboard_dir):
@@ -108,43 +137,34 @@ def make_handler(config, dashboard_dir):
             search = f"?{context}" if context else ""
             filename = Path(entry["source"]).stem
             heading = escape(entry["title"] or filename)
-            category = escape(" / ".join(filter(None, (entry["category"], entry["subcategory"]))))
             related = related_sections(get_relationships_path(config), ai_notes_dir, indexed, documents, path,
                                        {section_id: bodies[section_id]})
-            related_links = []
-            for target, reason in related.get(section_id, [])[:5]:
-                target_title = escape(target["title"] or Path(target["source"]).stem)
-                href = escape(section_href(target["section_id"], query=context))
-                related_links.append(f'<li><a href="{href}">{target_title}</a><p>{escape(reason)}</p></li>')
-            related_html = ('<aside class="related-notes" aria-labelledby="related-notes-heading">'
-                            f'<h2 id="related-notes-heading">相关笔记</h2><ul>{"".join(related_links)}</ul></aside>'
-                            if related_links else "")
-            siblings = []
-            for sibling in entries:
-                anchor = sibling["section_id"]
-                if anchor == section_id or anchor not in bodies:
-                    continue
-                href = escape(section_href(anchor, query=context))
-                siblings.append(f'<li><a href="{href}">{escape(sibling["title"] or filename)}</a></li>')
-            sibling_html = ('<details class="note-siblings"><summary>同篇其他段落</summary>'
-                            f'<ul>{"".join(siblings)}</ul></details>' if siblings else "")
+            links = related.get(section_id, [])
+            graph_view = params.get("view") == ["graph"]
+            if graph_view:
+                content = render_note_graph(entry, links, context)
+                back_url, back_label = section_href(section_id, query=context), "返回段落"
+                title = f"{heading} · 笔记关系图"
+                graph_script = '<script type="module" src="/note-graph.mjs"></script>' if links else ""
+            else:
+                content = _render_note_reader(entry, entries, bodies, links, context, heading)
+                back_url, back_label = f"/notes.html{search}", "返回分类笔记"
+                title, graph_script = heading, ""
             markdown_url = quote(f"/ai_notes/{path.as_posix()}")
             page = f"""<!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{heading} · Mindraft</title><script src="/theme.js?v=20261211"></script>
-<link rel="stylesheet" href="/style.css?v=20261212"></head>
+<title>{title} · Mindraft</title><script src="/theme.js?v=20261211"></script>{graph_script}
+<link rel="stylesheet" href="/style.css?v=20261212-graph"></head>
 <body><main class="page-width note-document">
 <header class="note-reader-toolbar">
-<a class="icon-button" data-icon="back" href="/notes.html{escape(search)}" aria-label="返回分类笔记" title="返回分类笔记"></a>
+<a class="icon-button" data-icon="back" href="{escape(back_url)}" aria-label="{back_label}" title="{back_label}"></a>
 <span class="note-meta">{escape(filename)}</span>
 <div class="note-reader-actions">
 <a class="icon-button" data-icon="file" href="{markdown_url}" aria-label="查看 Markdown 文件" title="查看 Markdown 文件"></a>
 <button class="icon-button" data-theme-toggle type="button" hidden></button>
 </div></header>
-<section id="{section_id}" class="note-reader-section"><h1>{heading}</h1>
-<p class="note-meta">{category}</p><pre>{escape(bodies[section_id])}</pre>{related_html}</section>
-{sibling_html}</main></body></html>"""
+{content}</main></body></html>"""
             return self._send_content(page.encode("utf-8"), "text/html; charset=utf-8")
 
         def _send_content(self, content, content_type):

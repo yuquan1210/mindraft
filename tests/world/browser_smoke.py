@@ -355,14 +355,23 @@ def check_related_note_browser(browser, output):
 
         first = section("2026-12-01.md", "拟定工具交接表", "在维修站试填工具交接表 ATLAS-37。")
         second = section("2026-12-04.md", "工具交接表试用回顾", "根据 ATLAS-37 的试用反馈，给归还日期加了提醒。")
+        third = section("2026-12-09.md", "交接表正式启用", "ATLAS-37 加入归还提醒后，维护团队开始正式使用交接表。")
         other = section("2026-12-05.md", "另一家店的工具登记", "参观了另一家店的工具架并了解其登记流程。")
-        reason = "沿着同一份维修站交接表，从试填推进到了归还提醒。"
+        reasons = {
+            ("2026-12-01", "2026-12-04"): "试填工具交接表后，团队根据反馈加入了归还提醒。",
+            ("2026-12-01", "2026-12-09"): "同一份工具交接表从维修站试填推进到团队正式使用。",
+            ("2026-12-04", "2026-12-09"): "试用时加入的归还提醒随交接表一起正式启用。",
+        }
 
         def evaluate(system, user):
             payload = json.loads(user)
-            return {"links": [{"pair": int(number), "reason": reason, "evidence": [3, 3]}
-                              for number, ids in payload["pairs"].items()
-                              if all("ATLAS-37" in payload["sections"][str(key)]["lines"]["3"] for key in ids)]}
+            links = []
+            for number, ids in payload["pairs"].items():
+                sections = [payload["sections"][str(key)] for key in ids]
+                if all("ATLAS-37" in item["lines"]["3"] for item in sections):
+                    dates = tuple(sorted(item["date"] for item in sections))
+                    links.append({"pair": int(number), "reason": reasons[dates], "evidence": [3, 3]})
+            return {"links": links}
 
         model = Mock()
         model.chat_json.side_effect = evaluate
@@ -373,18 +382,49 @@ def check_related_note_browser(browser, output):
             page = browser.new_page(viewport={"width": 390, "height": 860}, color_scheme="dark")
             page.goto(base_url + first)
             related = page.get_by_role("complementary", name="相关笔记")
-            expect(related.locator("p")).to_have_text(reason)
+            expect(related.locator("p")).to_have_text([reasons[("2026-12-01", "2026-12-09")],
+                                                      reasons[("2026-12-01", "2026-12-04")]])
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             page.screenshot(path=output / "related-notes-mobile.png", full_page=True)
             related.get_by_role("link", name="工具交接表试用回顾").press("Enter")
             expect(page).to_have_url(base_url + second)
             expect(page.locator("section:target h1")).to_have_text("工具交接表试用回顾")
             expect(related.get_by_role("link", name="拟定工具交接表")).to_have_attribute("href", first)
+            page.get_by_role("link", name="查看关系图").press("Enter")
+            expect(page.get_by_role("heading", name="笔记关系图")).to_be_visible()
+            expect(page.locator(".relationship-branch time")).to_have_text(["2026-12-01", "2026-12-09"])
+            selections = page.get_by_role("button", name="关联理由")
+            expect(selections.first).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(".relationship-reason:visible")).to_have_text(reasons[("2026-12-01", "2026-12-04")])
+            selections.last.press("Space")
+            expect(selections.last).to_have_attribute("aria-pressed", "true")
+            expect(selections.first).to_have_attribute("aria-pressed", "false")
+            expect(page.locator(".relationship-reason:visible")).to_have_text(reasons[("2026-12-04", "2026-12-09")])
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.screenshot(path=output / "note-graph-mobile.png", full_page=True)
+            page.get_by_role("link", name="交接表正式启用").press("Enter")
+            expect(page).to_have_url(base_url + third)
+            expect(page.locator("section:target h1")).to_have_text("交接表正式启用")
+            page.go_back()
+            page.get_by_role("link", name="返回段落").click()
+            expect(page).to_have_url(base_url + second)
+
+            graph_url = base_url + other.replace("#", "?view=graph#")
+            page.goto(graph_url)
+            expect(page.get_by_text("这个段落暂无已核验的关联。")).to_be_visible()
+            expect(page.locator(".relationship-map")).to_have_count(0)
+            page.screenshot(path=output / "note-graph-empty-mobile.png", full_page=True)
             page.goto(base_url + other)
             expect(related).to_have_count(0)
             expect(page.get_by_role("link", name="返回分类笔记")).to_have_attribute("href", "/notes.html")
             page.screenshot(path=output / "related-notes-empty-mobile.png", full_page=True)
             page.close()
+
+            static_page = browser.new_page(java_script_enabled=False)
+            static_page.goto(base_url + second.replace("#", "?view=graph#"))
+            expect(static_page.locator(".relationship-reason:visible")).to_have_count(2)
+            expect(static_page.get_by_role("link", name="交接表正式启用")).to_have_attribute("href", third)
+            static_page.close()
 
 
 def check_theme_switch(browser, base_url, output):

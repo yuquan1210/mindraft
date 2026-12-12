@@ -73,8 +73,8 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
 
-        def page(section_id):
-            route = section_href(section_id)
+        def page(section_id, query=""):
+            route = section_href(section_id, query=query)
             with urlopen(f"http://127.0.0.1:{server.server_port}{route}", timeout=5) as response:
                 return response.read().decode()
 
@@ -86,8 +86,22 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
             assert "&lt;verified&gt;" in first_page
             assert "相关笔记" not in page(contrast)
 
+            reader = page(first, "domain=work&page=2")
+            assert f'href="{section_href(first, query="domain=work&amp;page=2&amp;view=graph")}"' in reader
+            graph = page(first, "domain=work&page=2&view=graph")
+            assert "笔记关系图" in graph and "&lt;verified&gt;" in graph
+            assert f'href="{section_href(second, query="domain=work&amp;page=2")}"' in graph
+            assert 'datetime="2026-12-02"' in graph
+            assert section_href(contrast) not in graph
+            assert "Started ATLAS-37." not in graph
+            assert "查看关系图" not in page(contrast)
+            assert "暂无已核验的关联" in page(contrast, "view=graph")
+
             target.write_text(target.read_text().replace("Closed ATLAS-37.", "New project started."))
             assert "相关笔记" not in page(first)
+            assert "查看关系图" not in page(first)
+            stale_graph = page(first, "view=graph")
+            assert "暂无已核验的关联" in stale_graph and section_href(second) not in stale_graph
             with patch("scripts.related_notes.get_llm") as factory:
                 refresh_obsidian_links(config)
                 factory.assert_not_called()

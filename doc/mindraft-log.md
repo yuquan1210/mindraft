@@ -249,7 +249,7 @@
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
 | Phase 5 前：笔记分类浏览与产物整理 | 分类浏览与单文件默认布局已合并，日内续写已实现 | — | 分类浏览、单文件布局、稳定片段 ID、草稿重试、单篇刷新 |
-| Phase 5：笔记关联与链接增强 | Dashboard 与 Obsidian 相关笔记已合并（PR #13–15），网页摘要已实现 | 2026-12-12 | 按片段 ID 关联、双向链接、按需生成网页摘要。关系图待排期 |
+| Phase 5：笔记关联与链接增强 | Dashboard、Obsidian 相关笔记与网页摘要已合并（PR #13–16），段落关系图已实现 | 2026-12-12 | 按片段 ID 关联、双向链接、按需生成网页摘要、段落关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
 
@@ -1064,3 +1064,9 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 在真实 vault 的隔离副本保留 21 篇原笔记与 21 份原有生成笔记，另加入一篇只读合成笔记，包含公开的 PEP 8 链接和一条缺页链接。DeepSeek `deepseek-v4-flash` 先处理这一篇合成样本，再通过 `run.py --summarize-url 2026-12-12-url-summary-sample.md 'https://peps.python.org/pep-0008/'` 生成摘要。初版摘要调用在一次应用重试后仍失败。检查同一公开页面的模型返回后，将提示中的目标长度收紧，最终验收的摘要调用无重试。确认摘要忠实覆盖一致性、缩进和行宽约定。相同命令重跑零次模型调用、无 Markdown 重写。缺页命令退出码为 1 并报告 HTTP 404。原始笔记、原有生成文件和分析状态均通过 SHA-256 对比。
 - 在隔离的 Obsidian 配置中打开验收生成文件，核对阅读视图中的来源链接和摘要正文。截图只含公开文章及合成笔记。见[Obsidian 阅读视图中的网页摘要](screenshots/phase-5c-url-summaries/obsidian-public-article.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 113 项，覆盖干跑、关联区块保留、摘要缓存恢复、刷新与公开地址检查。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
+
+### 2026-12-12 Phase 5D 段落关系图
+
+- 段落阅读页提供「查看关系图」。视图复用「相关笔记」的指纹核验，按日期从早到晚显示当前段落的直接邻居。选择连接圆点查看理由，点击卡片打开对应段落。返回与跳转保留分类和页码。无已核验关联时显示空状态。禁用 JavaScript 时展开全部理由，段落链接可照常使用。
+- Chrome 使用真实 vault 的已有产物，从一篇 Mindraft 项目记录进入关系图，核对同一项目在三个不同日期的片段。在 1200px 浅色及 390px 深色视口内，逐一核对两条已核验理由、目标段落和返回路径。浏览过程使用零模型调用，原笔记、生成文件和分析状态的 SHA-256 对比一致。见[真实项目桌面图](screenshots/phase-5d-relationship-graph/real-project-graph-desktop.png)和[真实项目窄屏图](screenshots/phase-5d-relationship-graph/real-project-graph-mobile.png)，标题、日期与理由均逐字脱敏。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 113 项，核对旧段落移位和指纹变化后的可见性。`node --test tests/world/scene.test.mjs` 通过 10 项。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-phase-5d-browser` 通过，合成工具交接表项目验证键盘选择理由、排序、跳转、返回、无脚本与空状态。见[合成项目窄屏键盘选择](screenshots/phase-5d-relationship-graph/synthetic-graph-keyboard-mobile.png)和[无已核验关联](screenshots/phase-5d-relationship-graph/synthetic-graph-empty-mobile.png)。
