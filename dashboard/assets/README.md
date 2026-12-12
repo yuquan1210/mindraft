@@ -2,6 +2,6 @@
 
 The Option A studio, resident, furniture, and habit sprites were generated for Mindraft using OpenAI ImageGen and sized to Mindraft's tile grid. The artwork is published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The room is 256 × 192 logical pixels. The character sheet has four 16 × 24 logical frames laid out horizontally. The manifest's `sprite_scale` is 2, so the room PNG is 512 × 384 and each character frame is 32 × 48. Prop PNGs use twice their listed dimensions too. The renderer uses the logical dimensions for placement and the PNG dimensions for drawing.
+The room is 256 × 192 logical pixels. The character sheet has four 16 × 24 logical frames laid out horizontally. The manifest's `sprite_scale` is 4, so the room PNG is 1024 × 768 and each character frame is 64 × 96. Prop PNGs also use four times their listed dimensions. The renderer uses the logical dimensions for placement and the PNG dimensions for drawing.
 
 The Option A release uses manifest compatibility version 2.0.0 and the v1 JSON schema. It includes 25 prop IDs with their supported interactions and slot types. Additive prop releases can retain the compatibility version. A slot or room layout change requires a scene migration or an explicit scene reset.

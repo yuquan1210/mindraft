@@ -29,6 +29,7 @@ test('sprite density does not affect scene geometry or playback', () => {
     const legacyManifest = {...manifest};
     delete legacyManifest.sprite_scale;
     assert.deepEqual(compileScene(scene, legacyManifest), compileScene(scene, {...manifest, sprite_scale: 2}));
+    assert.deepEqual(compileScene(scene, legacyManifest), compileScene(scene, {...manifest, sprite_scale: 4}));
     assert.throws(() => compileScene(scene, {...manifest, sprite_scale: 0}), /Unsupported sprite scale/);
 });
 
