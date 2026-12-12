@@ -1042,3 +1042,9 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 在真实 vault 的隔离副本调用 `generate_related_notes`，复用 21 篇生成笔记和 73 个片段。DeepSeek `deepseek-v4-flash` 完成 32 批、128 对核验，35 次模型调用含 3 次应用重试，另有 1 次 SDK 传输重试。最终确认 28 对关联，保留原 19 对中的 14 对。再跑零次模型调用，状态文件逐字节一致。原 vault 与副本笔记校验和一致。
 - Chrome 验证三个漏配场景恢复双向跳转，两个原有弱配对均未展示，并复查三条应保留的关联。抽查仍发现两次独立的日常做饭被关联，模型仍可能把重复活动判断为后续。见[桌面恢复项目关联](screenshots/phase-5a-matching/restored-project-link-desktop.png)和[窄屏过滤重复活动](screenshots/phase-5a-matching/rejected-routine-link-mobile.png)，均已逐字脱敏。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 106 项，包含三类漏配、两类弱配、证据编号校验与缓存重试。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
+
+### 2026-12-12 分类笔记分页与段落阅读
+
+- 分类笔记每页最多 50 条，列表上方显示当前页与总页数，多页列表的顶部和底部均可翻页。筛选变化回到第一页。页码、领域和子类写入 URL，浏览器历史与段落阅读页的返回入口可恢复该位置。
+- 打开分类段落、查看 Markdown 和返回分类笔记使用带无障碍名称的图标。段落在原标签页打开，阅读页展示当前段落及其相关笔记，同篇其他段落从折叠入口打开。段落 ID 序号超过 5 时仍可从分类列表读取和打开。
+- Chrome 使用已有真实 vault 产物核对了两页分别显示 50 和 23 条，确认打开图标、窄屏阅读、相关笔记和返回第二页。笔记和状态文件校验和一致，过程无需模型调用。见[桌面分类第二页](screenshots/phase-5a-matching/category-page-2-desktop.png)与[窄屏段落阅读页](screenshots/phase-5a-matching/section-reader-mobile.png)。合成浏览器场景覆盖了 101 条的分页边界、筛选恢复、同篇跳转、缺正文和空分类。离线 Python 106 项和 Node 10 项均通过。

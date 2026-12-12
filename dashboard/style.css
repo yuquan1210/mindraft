@@ -110,8 +110,10 @@ a:hover { color: var(--olive); }
 }
 
 .icon-button:hover { background: var(--surface); }
+.icon-button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.icon-button:disabled:hover { background: var(--raised); }
 
-.icon-button::before, .icon-button[data-icon="sun"]::after {
+.icon-button::before, .icon-button::after {
     grid-area: 1 / 1;
     content: '';
 }
@@ -157,15 +159,33 @@ a:hover { color: var(--olive); }
     transform: translateX(0.0625rem);
 }
 
-.icon-button[data-icon="more"]::before {
-    width: 0.625rem;
-    height: 0.625rem;
-    border-right: 0.125rem solid currentColor;
-    border-bottom: 0.125rem solid currentColor;
-    border-radius: 0.0625rem;
-    transform: translateY(-0.125rem) rotate(45deg);
+.icon-button:is([data-icon="previous"], [data-icon="next"], [data-icon="back"], [data-icon="forward"])::before {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-right: 1.5px solid currentColor;
+    border-top: 1.5px solid currentColor;
+    transform: translateX(-0.1rem) rotate(45deg);
 }
 
+.icon-button[data-icon="previous"]::before { transform: translateX(0.1rem) rotate(-135deg); }
+.icon-button[data-icon="back"]::before { transform: translateX(-0.25rem) rotate(-135deg); }
+.icon-button[data-icon="forward"]::before { transform: translateX(0.25rem) rotate(45deg); }
+.icon-button:is([data-icon="back"], [data-icon="forward"])::after {
+    width: 1rem;
+    border-top: 1.5px solid currentColor;
+}
+
+.icon-button[data-icon="file"]::before {
+    width: 0.75rem;
+    height: 0.9375rem;
+    border: 1.5px solid currentColor;
+    border-radius: 0.125rem;
+}
+.icon-button[data-icon="file"]::after {
+    width: 0.375rem;
+    height: 0.3125rem;
+    border-block: 1px solid currentColor;
+}
 @media (forced-colors: active) {
     .icon-button::before, .icon-button::after {
         color: ButtonText;
@@ -428,7 +448,7 @@ a:hover { color: var(--olive); }
     list-style: none;
 }
 
-.note-browser-list details, .note-document section {
+.note-browser-list details {
     border: 1px solid var(--rule);
     border-radius: var(--radius-panel);
     background: var(--raised);
@@ -464,21 +484,40 @@ a:hover { color: var(--olive); }
     border-top: 1px solid var(--rule);
     white-space: pre-wrap;
 }
-.note-browser-list details > a {
-    display: inline-block;
-    margin: 0 1rem 1rem;
-    color: var(--olive);
-    font-size: 0.875rem;
-}
-.note-browser-more { margin-top: 0.875rem; }
+.note-row-actions { display: flex; justify-content: flex-end; padding: 0 1rem 0.75rem; }
 
+.note-list-toolbar, .note-pager, .note-reader-toolbar, .note-reader-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.note-list-toolbar { flex-wrap: wrap; justify-content: space-between; }
+.note-pager { justify-content: center; }
+#note-page-bottom { margin-top: 1.125rem; }
+.note-page-indicator { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+
+.note-document { padding-bottom: 3.5rem; }
+.note-reader-toolbar {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    padding-block: 0.625rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+}
+.note-reader-toolbar > .note-meta { flex: 1; min-width: 0; }
+.note-reader-toolbar .icon-button { flex: none; }
 .note-document a { color: var(--olive); }
-.note-document nav { margin-block: 0.875rem 1.25rem; }
-.note-document section { margin-block: 0.75rem; padding: 1rem; scroll-margin-top: 1rem; }
-.note-document section:target { border-color: var(--olive); }
-.note-document section h2 { font-size: 1.125rem; }
-.note-document pre { margin-bottom: 0; white-space: pre-wrap; }
+.note-reader-section { padding-block: clamp(1.125rem, 4vw, 2rem); scroll-margin-top: 4rem; }
+.note-reader-section h1 {
+    font: 600 clamp(1.5rem, 4vw, 2.125rem)/1.3 var(--serif);
+    margin-bottom: 0.375rem;
+}
+.note-reader-section pre { margin-block: 1.375rem 0; font: inherit; white-space: pre-wrap; }
 .related-notes { border-top: 1px solid var(--rule); margin-top: 1.25rem; padding-top: 1rem; }
-.related-notes h3 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+.related-notes h2 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 .related-notes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .related-notes li p { font-size: 0.875rem; color: var(--muted); margin: 0.15rem 0 0; }
+.note-siblings { border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.875rem; }
+.note-siblings summary { padding-block: 0.75rem; cursor: pointer; }
+.note-siblings ul { padding-inline-start: 1.125rem; }

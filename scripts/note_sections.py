@@ -133,5 +133,6 @@ def read_section_bodies(path: Path, section_ids: set[str]) -> dict[str, str]:
     return bodies
 
 
-def section_href(section_id: str) -> str:
-    return f"{SECTION_ROUTE}{section_id}#{section_id}"
+def section_href(section_id: str, *, query: str = "") -> str:
+    search = f"?{query}" if query else ""
+    return f"{SECTION_ROUTE}{section_id}{search}#{section_id}"
