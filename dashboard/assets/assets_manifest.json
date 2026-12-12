@@ -421,6 +421,37 @@
       "interactions": [
         "plan"
       ]
+    },
+    "reading-footstool": {
+      "src": "reading-footstool.png",
+      "width": 15,
+      "height": 11,
+      "slot_type": "surface",
+      "interactions": [
+        "read"
+      ],
+      "footprint": [
+        2,
+        1
+      ]
+    },
+    "desk-timer": {
+      "src": "desk-timer.png",
+      "width": 8,
+      "height": 7,
+      "slot_type": "tabletop",
+      "interactions": [
+        "write"
+      ]
+    },
+    "wall-map": {
+      "src": "wall-map.png",
+      "width": 12,
+      "height": 10,
+      "slot_type": "wall",
+      "interactions": [
+        "plan"
+      ]
     }
   }
 }
