@@ -23,10 +23,11 @@ Mindraft 是本地运行的个人笔记分析引擎。用户用 Obsidian 在 `no
 
 ## 当前状态
 
-- **Phase 1（笔记处理核心）✅ 完成；Phase 2（Dashboard MVP）✅ 完成**。Phase 3（记忆压缩、跨周快照、性格侧写、时间轴）✅ 完成；用户于 2026-09-12 确认 API 配置和人工测试通过。Phase 4A–4C 均已合并，用户于 2026-12-07 验收像素世界 MVP。Phase 5 前先验证笔记分类浏览与产物布局（ADR-020）。当前验收状态见 `doc/mindraft-log.md`。
-- 笔记重写已改为**按类别拆分**（ADR-017）：一篇原笔记由 LLM 一次调用拆分为 1~5 篇小笔记，分别写入 `ai_notes/{domain}/{subcategory}/`；domain 固定五域，subcategory 有 `config.yml → subcategory_vocabulary` 推荐词表（软约束）；`memory_updates`/`questions` 仍属整篇原笔记。
-- Phase 1 延后项：短笔记批量合并（`note_filter.py` 中 `group_notes_for_processing` 目前是逐篇占位）、笔记关联、URL 抓取。
-- 形象规划（ADR-019）：像素世界替代原 Phase 4 Text Card，并吸收原 Phase 6–7，分为 **4A 离线渲染 → 4B 记忆驱动行为 → 4C 有限增量进化**。MVP 仅单角色/单房间；Work Me / Home Me、多房间和互动移至未来目标。直接使用 active_memory + manifest + scene_state，不实现 avatar_data 中间层或 TextCardRenderer。已有性格侧写保留。Phase 5 笔记关联/链接增强在 MVP 后独立排期。
+- **Phase 1–3 已完成**，用户于 2026-09-12 确认 API 配置和人工测试通过。**Phase 4A–4C 已合并**，用户于 2026-12-07 验收像素世界 MVP。
+- **Phase 5A–5D 已合并**（2026-12-12，PR #13–17）。已交付 Dashboard 相关段落、Obsidian 双向块链接、按需网页摘要和全库关系图。真实 vault 工程验证已完成，用户日常使用验收待记录。后续功能尚未排期。见 [实现日志](doc/mindraft-log.md) 和 [阶段计划](doc/Mindraft.md#9-开发分阶段计划)。
+- **分类拆分与文件布局**（ADR-017、ADR-020）。一次 LLM 调用把一篇原笔记拆为 1–5 个分类片段，默认写入 `ai_notes/by-source/` 下同名 Markdown 的独立段落。可显式选择 `split`，将片段分别写入 `ai_notes/{domain}/{subcategory}/`；两种布局均可在 Dashboard 浏览。domain 固定五域，subcategory 有 `config.yml → subcategory_vocabulary` 推荐词表（软约束）。`memory_updates` 和 `questions` 仍属整篇原笔记。支持短草稿补写后重试和显式刷新单篇笔记。
+- 短笔记批量合并仍属未来目标，`note_filter.py` 的 `group_notes_for_processing` 按篇分组。
+- 形象规划（ADR-019）。像素世界分为 **4A 离线渲染 → 4B 记忆驱动行为 → 4C 有限增量进化**。MVP 使用 `active_memory`、素材 manifest 和 `scene_state` 驱动单角色与单房间。Work Me / Home Me、多房间和互动属于未来目标。
 - Phase 3 新增 `summary_style.yml`、`analysis_style.yml`、`memory_compression.yml`。热层五域字段是近期原文，`active_memory._condensed` 是浓缩区；`original_order` 跟踪原文顺序，`history_archive` 是历史唯一数据源。
 
 ## 目录结构
@@ -39,12 +40,15 @@ mindraft/
 │   ├── llm/              # base.py + kimi/openai/anthropic/deepseek
 │   ├── llm_factory.py    # 按 config.llm_provider 返回 BaseLLM 实例
 │   ├── skill_loader.py   # 按 operation 拼装 system prompt（skills/*.yml）+ 注入 subcategory 词表
-│   ├── process_notes.py  # 笔记处理主流程（逐篇 checkpoint；一篇拆分为多篇 ai_note，ADR-017）
+│   ├── process_notes.py  # 笔记分类拆分、单篇刷新与逐篇 checkpoint（ADR-017、ADR-020）
 │   ├── memory_state.py   # 初始记忆结构、字段路径、严格读取（兼容旧布局）
 │   ├── memory.py         # 两区压缩、统一归档、跨周快照
 │   ├── llm_calls.py      # 所有业务 LLM 操作共用的校验与一次重试
 │   ├── note_filter.py    # 预筛选与分组
 │   ├── analyze.py        # 生成 dashboard/data/*.json
+│   ├── related_notes.py  # 核验笔记片段关系并同步 Obsidian 链接
+│   ├── note_graph.py     # 按原笔记聚合全库关系图
+│   ├── url_summaries.py  # 按需生成并缓存网页摘要
 │   ├── serve.py          # 本地静态服务
 │   ├── schemas.py        # LLM 输出 JSON Schema
 │   ├── prompts.py        # 所有 Role Prompt
@@ -64,6 +68,8 @@ pip install -r requirements.txt   # 安装依赖（可选：anthropic、tiktoken
 python run.py                     # 完整流程：处理新笔记 → 生成 dashboard 数据 → 启动服务并打开浏览器
 python run.py --analyze           # 只做 AI 分析（处理新笔记 + 生成 dashboard 数据），不启动服务；active_memory 未变化时复用摘要/性格侧写，统计与时间轴仍更新
 python run.py --dashboard         # 只启动 dashboard 服务并打开浏览器，不做任何分析
+python run.py --analyze --refresh-note FILENAME  # 刷新指定原笔记的单文件产物和 Dashboard 笔记数据
+python run.py --summarize-url FILENAME URL       # 摘要指定原笔记中的一条公开链接
 python run.py --rebuild           # 清空全部分析结果（ai_notes/、memory.json、dashboard 数据、process_log）后走完整流程
 python run.py --dry-run           # 干跑：调 LLM 但不写文件、不启动服务
 python -m pytest tests/           # 测试（test_llm_real.py 有配置 key 时执行，否则 skip；测试依赖 pytest）

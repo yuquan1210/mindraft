@@ -24,6 +24,7 @@
 8. [数据流总览](#8-数据流总览)
 9. [开发分阶段计划](#9-开发分阶段计划)
    - [Phase 5 前：笔记分类浏览与产物整理](#pre-phase-5-note-processing)
+   - [Phase 5：笔记关联与链接增强](#phase-5-note-links)
 10. [run.py 入口设计](#10-runpy-入口设计)
 
 ---
@@ -110,7 +111,7 @@ Mindraft 作为旁观者，以局外人的眼光重新审视这些文字，
 │         ↓                                                │
 │   ① 写入 ai_notes（分类 + 链接 + 追问标记）               │
 │   ② 更新 memory.json（蒸馏记忆）                         │
-│   ③ 笔记关联（Phase 5，MVP 后）                   │
+│   ③ 核验笔记关联并同步 Obsidian 链接（Phase 5）          │
 │   ④ 更新 scene_state.json（Phase 4）                 │
 │         ↓                                                │
 │   analyze.py       →  生成 dashboard/data/*.json         │
@@ -123,6 +124,7 @@ Mindraft 作为旁观者，以局外人的眼光重新审视这些文字，
 │                                                          │
 │   最近笔记 │ 五域摘要 │ 每日一句                        │
 │   性格侧写 │ Road Map │ 单一像素世界（Phase 4）           │
+│   分类笔记 │ 相关段落 │ 全库关系图（Phase 5）              │
 │                                                          │
 │   画像渲染层（可替换）：                                   │
 │   PixelWorldRenderer（场景 JSON 与引擎解耦）     │
@@ -154,24 +156,21 @@ Mindraft 作为旁观者，以局外人的眼光重新审视这些文字，
 ```
 notes-vault/
 │
-├── raw_notes/                    # Obsidian 原始输入，只写不改
+├── raw_notes/                    # Obsidian 原始输入，Mindraft 只读
 │   ├── 2026-06-15.md
 │   └── 2026-06-14.md
 │
-├── ai_notes/                     # AI 处理后，自动归类
-│   ├── work/
-│   │   ├── daily/
-│   │   ├── epic_and_cards/
-│   │   ├── tips/
-│   │   └── publish/
-│   ├── growth/
-│   └── life/
-│       ├── workout/
-│       └── cooking/
+├── ai_notes/
+│   ├── by-source/                # 默认单文件布局，同名 Markdown 内含分类段落
+│   │   ├── 2026-06-15.md
+│   │   └── 2026-06-14.md
+│   └── work/daily/               # split 布局，每个分类片段一个 Markdown
 │
 └── .mindraft/                    # AI 分析产物（隐藏目录，非笔记；ADR-014）
     ├── memory.json               # 蒸馏记忆（核心状态文件，含 history_archive 统一归档）
-    ├── relationships.json        # Phase 5 规划，MVP 后
+    ├── ai_note_index.json        # 生成笔记与分类片段索引
+    ├── relationships.json        # 片段对的核验结果与内容指纹
+    ├── url_summaries.json        # 按 URL 缓存的网页摘要
     └── scene_state.json          # 像素世界权威状态
 ```
 
@@ -355,7 +354,8 @@ run.py（在此获取进程锁，防止并发执行；--dashboard 模式不获�
               │         追问实际由 note_style 规则以 <!-- ❓ --> 注释内嵌正文实现）
               │
               ├── 6. 在候选副本上应用 memory_updates、标签与处理状态
-              ├── 7. 写入 ai_notes/{category}/{title-slug}.md（重名追加 -2、-3）
+              ├── 7. 默认将分类片段写入 ai_notes/by-source/<原始文件名>
+              │       split 布局写入 ai_notes/{category}/{title-slug}.md（重名追加 -2、-3）
               ├── 8. 将笔记名加入 memory.meta.processed_notes
               ├── 9. 原子写入 memory.json（逐篇 checkpoint，确保断点可恢复）
               │
@@ -363,7 +363,7 @@ run.py（在此获取进程锁，防止并发执行；--dashboard 模式不获�
                           compress_memory()（Phase 3 已实现）
 ```
 
-#### AI 处理后笔记的 frontmatter 格式
+#### 生成笔记的 frontmatter（`split` 布局示例）
 
 ```markdown
 ---
@@ -381,7 +381,7 @@ part: 1/2
 <!-- ❓ 待补充：这里提到的"权限漏洞"具体是哪种场景？AI 无法从现有上下文推断，请补充更多信息。 -->
 ```
 
-> frontmatter 字段与 `write_ai_notes()` 实际输出一致；`related`（关联笔记列表）属 Phase 5 规划，当前不写入。
+默认的 `single_file` 布局用稳定 ID 标识各分类段落。已核验的关联以正文中的「相关笔记」区块呈现。见 [笔记关联关系](#55-笔记关联关系)。
 
 #### Tag 创建规则
 
@@ -598,38 +598,13 @@ active_memory 分两个区（2026-08-18 grilling 第二轮决策）：
 
 已核验的关联在单文件生成笔记的段落开头双向显示于「相关笔记」。Obsidian 内部链接使用目标文件当前的 vault 路径和稳定片段 ID 对应的块锚点，即使一份文件中有同名标题也能定位。常规分析同步链接。单篇刷新会用现有核验结果重新投影，清理失效链接。同步仅读取原笔记。
 
-首段交付在 Dashboard 段落正文下双向展示高强度关联及其理由。常规分析按标题与摘要找候选，并为正文节选中的专名、术语和后续线索保留候选名额。模型核验是否为同一项目、事件或明确延续，并分别指出两个片段中的证据行。候选两端的内容指纹和核验结果保存在 vault 的 `.mindraft/relationships.json`。内容及核验规则相同时复用结果。片段内容或核验规则改变、或目标无法定位时，页面暂时隐藏既有关联。
+Dashboard 在段落正文下双向展示已核验的关联及其理由。常规分析按标题与摘要找候选，并为正文节选中的专名、术语和后续线索保留候选名额。模型核验是否为同一项目、事件或明确延续，并分别指出两个片段中的证据行。候选两端的内容指纹和核验结果保存在 vault 的 `.mindraft/relationships.json`。内容及核验规则相同时复用结果。片段内容或核验规则改变、或目标无法定位时，页面暂时隐藏既有关联。
 
 Dashboard 的独立关系图按原笔记聚合，单文件布局和旧拆分布局共用节点。用与「相关笔记」相同的指纹核验读取现有关系。两篇笔记之间的多条片段关系合并为一条边，保留理由和片段跳转。未分析的原笔记和没有核验关联的笔记也作为独立节点显示。预览使用原笔记日期与生成片段的分类、摘要。全库布局按连通组自动排布，浏览时只读现有数据。
 
-#### 关联读模型示意
+#### 核验结果
 
-```json
-{
-  "fragment-001": {
-    "related": [
-      {
-        "target_id": "fragment-002",
-        "strength": "high",
-        "reason": "同一个认证模块项目的延续"
-      },
-      {
-        "target_id": "fragment-003",
-        "strength": "medium",
-        "reason": "相同技术主题的不同记录"
-      }
-    ]
-  }
-}
-```
-
-#### 关联强度规则
-
-| 强度 | 判断条件 | 动作 |
-|------|---------|------|
-| `high` | 同一项目/事件的直接延续 | 写入 Obsidian 内部链接和 relationships.json |
-| `medium` | 相同主题但不同事件 | 只写入 relationships.json |
-| `low` | 宽泛主题相似 | 忽略 |
+`relationships.json` 每条记录以两个片段 ID 为键，保存两端的 `fingerprints` 和 `reason`。明确关联保存理由，已核对但缺少直接关联的片段对保存 `reason: null`，供下次复用。展示端只读取带理由、两端指纹匹配且目标可定位的记录。
 
 ---
 
@@ -820,14 +795,14 @@ run.py 执行
     │     ├── LLM 调用（active_memory + 笔记原文）
     │     ├── JSON Schema 校验返回结果
     │     ├── 解析返回的结构化 JSON
-    │     │     ├── domain + subcategory → join 为 category，确定写入 ai_notes 的路径
+    │     │     ├── domain + subcategory → 生成片段的 category，用于分类浏览
     │     │     ├── tags            → 更新 tag_candidates
     │     │     ├── summary         → 写入 frontmatter
     │     │     ├── rewritten_content → 写入笔记正文（重写版本）
     │     │     ├── questions       → 契约保留但当前不消费；追问实际以 <!-- ❓ --> 注释内嵌正文
     │     │     └── memory_updates  → apply_memory_updates()
     │     │
-    │     ├── 写入 ai_notes/{category}/{title-slug}.md
+    │     ├── 按 ai_note_layout 写入单文件或分类拆分文件
     │     ├── 原子写入 memory.json（逐篇 checkpoint）
     │     └── if token > threshold → compress_memory()（Phase 3 已实现）
     │
@@ -1061,16 +1036,22 @@ run.py 执行
 
 2026-12-11 确认默认使用单文件布局，并对当前 vault 显式重建。已有产物仍可浏览，配置切换无需先重建。
 
+<a id="phase-5-note-links"></a>
+
 ### Phase 5 — 笔记关联与链接增强（MVP 后，独立排期）
+
+**Phase 5A–5D 已全部合并**（2026-12-12，PR #13–17）。真实 vault 工程验证已完成，用户日常使用验收待记录。见 [实现日志](mindraft-log.md#实现阶段状态)。
 
 1. **Dashboard 相关笔记**。沿用 [§5.5 的片段 ID](#55-笔记关联关系) 发现同一项目、事件或明确延续的片段。展示具体理由，以真实 vault 中反复出现的主题核对关联质量。
 2. **Obsidian 相关笔记**。常规分析将已核验的关联写入生成 Markdown，使用稳定片段 ID 对应的块锚点直达目标。
 3. **网页摘要**。`python run.py --summarize-url FILENAME URL` 读取指定原笔记的一条公开 HTTP 或 HTTPS 链接，将来源和摘要写在对应单文件产物开头。成功摘要按 URL 缓存，刷新笔记时只保留仍出现在原文中的来源。支持服务端直接返回的 HTML 和纯文本，无法获取时通过终端说明原因。
-4. **关系图**。Dashboard 独立页面展示全部笔记的关联，支持平移、缩放、悬停预览、触屏选择及跳转。关系图使用已核验关联，并使用真实 vault 中跨三个日期的同一项目验收。
+4. **关系图**。Dashboard 独立页面为每篇原笔记展示一个节点，支持平移、缩放、悬停预览、触屏选择及跳转。关系图使用已核验关联，已在真实 vault 中使用跨三个日期的同一项目验证。
 
-追问闭环仍属于未来目标。`raw_notes/` 始终只读。
+日常使用可沿关系图、段落阅读页和 Obsidian 双向链接回顾同一个项目，检查是否漏掉延续记录，或误把独立的重复活动关联起来。追问闭环仍属于未来目标。`raw_notes/` 始终只读。
 
 ### 未来目标（不计入当前 MVP）
+
+后续阶段尚未排期。
 
 - **Work Me / Home Me**：按场景呈现同一个用户的不同侧面；届时再决定多房间、场景切换或其他形式，不现在预建双画像字段。
 - 多角色、NPC、用户可操控互动、任务系统、声音；动态房间布局、角色换装、重大生活转变的 transformation。
@@ -1095,8 +1076,10 @@ run.py 执行
 | 命令 | 行为 |
 |------|------|
 | `python run.py` | 完整流程：处理新笔记（已处理的跳过，上次失败的重试）→ 生成 dashboard 数据 → 启动服务并自动打开浏览器 |
-| `python run.py --analyze` | 执行全部 AI 分析（处理新笔记 + 生成 dashboard 数据），不启动服务；memory 未变化且数据文件齐全时跳过生成（零 LLM 调用），`--rebuild` 可强制重建 |
+| `python run.py --analyze` | 处理新笔记、更新 Dashboard 数据、核验关联并同步 Obsidian 链接、更新场景，完成后退出。各步骤按各自输入与缓存决定是否调用模型 |
 | `python run.py --dashboard` | 只启动本地服务器并自动打开浏览器，不做任何分析 |
+| `python run.py --analyze --refresh-note FILENAME` | 刷新指定原笔记的单文件产物和 Dashboard 笔记数据，复用已有核验结果同步链接 |
+| `python run.py --summarize-url FILENAME URL` | 为指定原笔记中的一条公开链接生成摘要，写入对应单文件产物 |
 | `python run.py --rebuild` | 清空全部分析结果（`ai_notes/`、`memory.json`、`dashboard/data/*.json`、`process_log.jsonl`），从头重新分析并走完整流程；`--rebuild --analyze` 则只重建不启动服务 |
 | `python run.py --dry-run` | 干跑：调用全部 LLM（笔记处理 + analyze）但不写入任何文件、不启动服务 |
 
