@@ -7,7 +7,34 @@
     "studio-option-a": {
       "src": "studio.png",
       "width": 256,
-      "height": 192
+      "height": 192,
+      "mounts": {
+        "desk-surface": {
+          "type": "tabletop",
+          "station_id": "at_desk",
+          "host": "prop-desk",
+          "anchor": [
+            64,
+            74
+          ]
+        },
+        "wall-left": {
+          "type": "wall",
+          "station_id": "at_east_wall",
+          "anchor": [
+            215,
+            32
+          ]
+        },
+        "wall-right": {
+          "type": "wall",
+          "station_id": "at_east_wall",
+          "anchor": [
+            237,
+            32
+          ]
+        }
+      }
     }
   },
   "characters": {
@@ -41,6 +68,10 @@
       "slot_type": "surface",
       "interactions": [
         "write"
+      ],
+      "footprint": [
+        3,
+        2
       ]
     },
     "tea_table": {
@@ -50,6 +81,10 @@
       "slot_type": "surface",
       "interactions": [
         "sip"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "bookshelf": {
@@ -59,6 +94,10 @@
       "slot_type": "surface",
       "interactions": [
         "read"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "plant_stand": {
@@ -68,6 +107,10 @@
       "slot_type": "surface",
       "interactions": [
         "tend"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "reading-chair": {
@@ -77,6 +120,10 @@
       "slot_type": "surface",
       "interactions": [
         "read"
+      ],
+      "footprint": [
+        2,
+        2
       ]
     },
     "record-player": {
@@ -86,6 +133,10 @@
       "slot_type": "surface",
       "interactions": [
         "listen"
+      ],
+      "footprint": [
+        3,
+        1
       ]
     },
     "stretching-mat": {
@@ -95,6 +146,10 @@
       "slot_type": "surface",
       "interactions": [
         "stretch"
+      ],
+      "footprint": [
+        3,
+        2
       ]
     },
     "kitchen-prep-cart": {
@@ -104,6 +159,10 @@
       "slot_type": "surface",
       "interactions": [
         "cook"
+      ],
+      "footprint": [
+        3,
+        2
       ]
     },
     "pour-over-coffee": {
@@ -113,6 +172,10 @@
       "slot_type": "surface",
       "interactions": [
         "brew"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "laundry-basket": {
@@ -122,6 +185,10 @@
       "slot_type": "surface",
       "interactions": [
         "fold"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "cleaning-caddy": {
@@ -131,6 +198,10 @@
       "slot_type": "surface",
       "interactions": [
         "clean"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "sketching-easel": {
@@ -140,6 +211,10 @@
       "slot_type": "surface",
       "interactions": [
         "sketch"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "sewing-station": {
@@ -149,6 +224,10 @@
       "slot_type": "surface",
       "interactions": [
         "sew"
+      ],
+      "footprint": [
+        2,
+        2
       ]
     },
     "guitar-stand": {
@@ -158,6 +237,10 @@
       "slot_type": "surface",
       "interactions": [
         "play"
+      ],
+      "footprint": [
+        1,
+        1
       ]
     },
     "photography-kit": {
@@ -167,6 +250,10 @@
       "slot_type": "surface",
       "interactions": [
         "review_photos"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "bedtime-table": {
@@ -176,6 +263,10 @@
       "slot_type": "surface",
       "interactions": [
         "wind_down"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "baking-station": {
@@ -185,6 +276,10 @@
       "slot_type": "surface",
       "interactions": [
         "bake"
+      ],
+      "footprint": [
+        3,
+        1
       ]
     },
     "hiking-kit": {
@@ -194,6 +289,10 @@
       "slot_type": "surface",
       "interactions": [
         "pack"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "watercolor-set": {
@@ -203,6 +302,10 @@
       "slot_type": "surface",
       "interactions": [
         "paint"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "knitting-basket": {
@@ -212,6 +315,10 @@
       "slot_type": "surface",
       "interactions": [
         "knit"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "chess-table": {
@@ -221,6 +328,10 @@
       "slot_type": "surface",
       "interactions": [
         "play"
+      ],
+      "footprint": [
+        2,
+        2
       ]
     },
     "meditation-cushion": {
@@ -230,6 +341,10 @@
       "slot_type": "surface",
       "interactions": [
         "meditate"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "laptop-dock": {
@@ -239,6 +354,10 @@
       "slot_type": "surface",
       "interactions": [
         "work"
+      ],
+      "footprint": [
+        2,
+        1
       ]
     },
     "keyboard-piano": {
@@ -248,6 +367,10 @@
       "slot_type": "surface",
       "interactions": [
         "play"
+      ],
+      "footprint": [
+        3,
+        1
       ]
     },
     "seedling-tray": {
@@ -257,6 +380,46 @@
       "slot_type": "surface",
       "interactions": [
         "tend"
+      ],
+      "footprint": [
+        2,
+        1
+      ]
+    },
+    "desk-notebook": {
+      "src": "desk-notebook.png",
+      "width": 10,
+      "height": 7,
+      "slot_type": "tabletop",
+      "interactions": [
+        "write"
+      ]
+    },
+    "desk-plant": {
+      "src": "desk-plant.png",
+      "width": 8,
+      "height": 11,
+      "slot_type": "tabletop",
+      "interactions": [
+        "tend"
+      ]
+    },
+    "wall-photo": {
+      "src": "wall-photo.png",
+      "width": 14,
+      "height": 11,
+      "slot_type": "wall",
+      "interactions": [
+        "review_photos"
+      ]
+    },
+    "wall-calendar": {
+      "src": "wall-calendar.png",
+      "width": 11,
+      "height": 13,
+      "slot_type": "wall",
+      "interactions": [
+        "plan"
       ]
     }
   }

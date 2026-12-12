@@ -111,7 +111,17 @@ export class PixelWorldRenderer {
         const canvas = this.#canvas;
         const bubble = this.#bubble;
         const size = manifest.tile_size;
+        const floorFeet = new Map(plan.props.filter(({slot}) => !slot.anchor)
+            .map(({id, slot}) => [id, (slot.y + slot.height) * size]));
         const layers = plan.props.map(({asset, slot}, index) => {
+            if (slot.anchor) {
+                const [x, y] = slot.anchor;
+                const foot = slot.host ? floorFeet.get(slot.host) + 0.1 : -1;
+                return {foot, options: {
+                    sprite: props[index],
+                    pos: engine.vec2(Math.floor(x - asset.width / 2) * scale, (y - asset.height) * scale),
+                }};
+            }
             const foot = (slot.y + slot.height) * size;
             const x = slot.x * size + Math.floor((slot.width * size - asset.width) / 2);
             return {foot, options: {

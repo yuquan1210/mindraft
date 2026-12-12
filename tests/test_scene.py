@@ -149,11 +149,11 @@ def test_adds_one_prop_then_updates_behavior_and_restores_projection(world):
     assert "add_prop" not in latest["evolution_log"][-1]["changes"]
     context = json.loads(director.chat_json.call_args.kwargs["user"])
     assert "add_prop" not in context["current_behavior"]
-    assert "east_wall" not in context["catalog"]["available_props"]
+    assert "bookshelf" not in context["catalog"]["candidate_props"]
     assert context["catalog"]["props"][added["id"]]["interactions"] == ["read"]
 
 
-def test_full_room_keeps_inventory_through_twenty_updates(world):
+def test_filled_original_slots_keep_inventory_through_twenty_updates(world):
     config, state_path, export, director, _ = world
     props = {
         "east_wall": "bookshelf",
@@ -161,7 +161,7 @@ def test_full_room_keeps_inventory_through_twenty_updates(world):
         "back_center": "reading-chair",
         "east_corner": "hiking-kit",
         "west_wall": "laundry-basket",
-        "south_wall": "stretching-mat",
+        "south_wall": "meditation-cushion",
     }
     for slot_id, asset_id in props.items():
         addition = {"slot_id": slot_id, "asset_id": asset_id}
@@ -183,9 +183,47 @@ def test_full_room_keeps_inventory_through_twenty_updates(world):
         assert state["scene"]["props"] == full["scene"]["props"]
         assert set(state["evolution_log"][-1]["changes"]) == {"description"}
         catalog = json.loads(director.chat_json.call_args.kwargs["user"])["catalog"]
-        assert catalog["available_props"] == {}
+        assert catalog["candidate_props"]["wall-photo"]["prop_id"] == "prop-wall-left"
     assert director.chat_json.call_count == len(props) + 21
     assert state["evolution_log"][:len(props)] == full["evolution_log"]
+    assert scene._read_json(export) == state["scene"]
+
+
+def test_asset_only_additions_replay_mounts_and_extend_floor_capacity(world):
+    config, state_path, export, director, factory = world
+    for slot_id, asset_id in {
+        "east_wall": "bookshelf", "west_corner": "plant_stand", "back_center": "reading-chair",
+        "east_corner": "hiking-kit", "west_wall": "laundry-basket", "south_wall": "meditation-cushion",
+    }.items():
+        director.chat_json.return_value = {
+            **behavior(), "add_prop": {"slot_id": slot_id, "asset_id": asset_id},
+        }
+        scene.generate_scene(config, memory_for(value=asset_id))
+    saved = scene._read_json(state_path)
+    assert len(saved["scene"]["props"]) == 8
+
+    for asset_id in ("desk-plant", "wall-photo", "wall-calendar", "cleaning-caddy"):
+        director.chat_json.return_value = {**behavior(), "add_prop": {"asset_id": asset_id}}
+        memory = memory_for(value=asset_id)
+        scene.generate_scene(config, memory)
+        state = scene._read_json(state_path)
+        assert state["scene"]["props"][-1]["asset_id"] == asset_id
+        assert "placement" in state["evolution_log"][-1]["changes"]["add_prop"]
+
+    assert len(state["scene"]["props"]) == 12
+    assert state["evolution_log"][:6] == saved["evolution_log"]
+    assert state["scene"]["props"][:8] == saved["scene"]["props"]
+    slots = state["scene"]["room"]["slots"]
+    assert slots["desk-surface"]["host"] == "prop-desk"
+    assert slots["wall-left"]["type"] == slots["wall-right"]["type"] == "wall"
+    floor_slot = slots[state["scene"]["props"][-1]["slot_id"]]
+    assert (floor_slot["width"], floor_slot["height"]) == (2, 1)
+    assert floor_slot["station_id"] in state["scene"]["room"]["stations"]
+
+    factory.reset_mock()
+    export.unlink()
+    scene.generate_scene(config, memory)
+    factory.assert_not_called()
     assert scene._read_json(export) == state["scene"]
 
 

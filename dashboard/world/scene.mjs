@@ -53,6 +53,13 @@ export function validateManifest(manifest) {
         validateSprite(room);
         check(room.width === WIDTH * manifest.tile_size && room.height === HEIGHT * manifest.tile_size,
             'Room art must match the grid');
+        for (const [mountId, mount] of entries(room.mounts ?? {}, 'room mounts')) {
+            check(identifier(mountId) && record(mount) && ['wall', 'tabletop'].includes(mount.type)
+                && identifier(mount.station_id) && Array.isArray(mount.anchor) && mount.anchor.length === 2
+                && integer(mount.anchor[0], 0, room.width - 1) && integer(mount.anchor[1], 0, room.height - 1)
+                && (mount.type === 'tabletop' ? identifier(mount.host) : mount.host === undefined),
+            'Invalid room mount');
+        }
     }
 
     const characters = entries(manifest.characters, 'characters');
@@ -76,6 +83,9 @@ export function validateManifest(manifest) {
         check(integer(prop.width, 1, 256) && integer(prop.height, 1, 192)
             && identifier(prop.slot_type) && Array.isArray(prop.interactions)
             && prop.interactions.every(identifier), 'Invalid prop asset');
+        check(prop.footprint === undefined || (Array.isArray(prop.footprint) && prop.footprint.length === 2
+            && integer(prop.footprint[0], 1, WIDTH) && integer(prop.footprint[1], 1, HEIGHT)),
+        'Invalid prop footprint');
     }
 }
 
@@ -138,13 +148,21 @@ export function compileScene(scene, manifest) {
     }
     const start = lookup(stations, character.start, 'start station');
     const slots = entries(room.slots, 'slots');
-    check(slots.length <= 8, 'Room supports at most eight slots');
     const reserved = new Set();
     for (const [id, slot] of slots) {
         check(identifier(id) && record(slot) && identifier(slot.type) && integer(slot.x, 0, WIDTH - 1)
             && integer(slot.y, 0, HEIGHT - 1) && integer(slot.width, 1, WIDTH - slot.x)
             && integer(slot.height, 1, HEIGHT - slot.y), `Invalid slot: ${id}`);
         const [stationX, stationY] = lookup(stations, slot.station_id, 'slot station');
+        if (slot.type === 'wall' || slot.type === 'tabletop') {
+            const mount = lookup(roomAsset.mounts ?? {}, id, 'room mount');
+            check(slot.type === mount.type && slot.station_id === mount.station_id && slot.host === mount.host
+                && slot.x === 0 && slot.y === 0 && slot.width === 1 && slot.height === 1
+                && Array.isArray(slot.anchor) && slot.anchor.length === 2
+                && slot.anchor.every((value, index) => value === mount.anchor[index]), 'Invalid mounted slot');
+            continue;
+        }
+        check(slot.anchor === undefined && slot.host === undefined, 'Floor slots must use tile coordinates');
         check(stationY === slot.y + slot.height && stationX >= slot.x && stationX < slot.x + slot.width,
             `Slot station must be directly below ${id}`);
         for (let y = slot.y; y < slot.y + slot.height; y += 1) {
@@ -169,9 +187,25 @@ export function compileScene(scene, manifest) {
         check(!occupied.has(prop.slot_id) && asset.slot_type === slot.type
             && asset.width <= slot.width * manifest.tile_size, `Prop does not fit slot: ${prop.id}`);
         occupied.add(prop.slot_id);
-        placedProps.set(prop.id, {asset, slot});
+        placedProps.set(prop.id, {id: prop.id, asset, slot});
+        if (prop.slot_id.startsWith('floor-')) {
+            check(asset.footprint?.[0] === slot.width && asset.footprint?.[1] === slot.height,
+                'Prop footprint must match the floor placement');
+        }
+        if (slot.anchor) {
+            const left = Math.floor(slot.anchor[0] - asset.width / 2);
+            check(left >= 0 && left + asset.width <= roomAsset.width && asset.height <= slot.anchor[1],
+                'Mounted prop must be inside the room');
+            continue;
+        }
         for (let y = slot.y; y < slot.y + slot.height; y += 1) {
             for (let x = slot.x; x < slot.x + slot.width; x += 1) blocked.add(tileIndex(x, y));
+        }
+    }
+    for (const {slot} of placedProps.values()) {
+        if (slot.host) {
+            const host = placedProps.get(slot.host);
+            check(host && !host.slot.anchor && host.slot.station_id === slot.station_id, 'Invalid tabletop host');
         }
     }
 

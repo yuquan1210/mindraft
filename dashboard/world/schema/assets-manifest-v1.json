@@ -12,7 +12,13 @@
       "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"},
       "additionalProperties": {
         "type": "object", "additionalProperties": false, "required": ["src", "width", "height"],
-        "properties": {"src": {"$ref": "#/$defs/png"}, "width": {"const": 256}, "height": {"const": 192}}
+        "properties": {
+          "src": {"$ref": "#/$defs/png"}, "width": {"const": 256}, "height": {"const": 192},
+          "mounts": {
+            "type": "object", "propertyNames": {"$ref": "#/$defs/id"},
+            "additionalProperties": {"$ref": "#/$defs/mount"}
+          }
+        }
       }
     },
     "characters": {
@@ -46,7 +52,14 @@
           "width": {"type": "integer", "minimum": 1, "maximum": 256},
           "height": {"type": "integer", "minimum": 1, "maximum": 192},
           "slot_type": {"$ref": "#/$defs/id"},
-          "interactions": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+          "interactions": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+          "footprint": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "prefixItems": [
+              {"type": "integer", "minimum": 1, "maximum": 16},
+              {"type": "integer", "minimum": 1, "maximum": 12}
+            ]
+          }
         }
       }
     }
@@ -54,6 +67,24 @@
   "$defs": {
     "id": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9_-]+$"},
     "png": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9_-]+\\.png$"},
-    "animation": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0, "maximum": 31}}
+    "animation": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0, "maximum": 31}},
+    "mount": {
+      "type": "object", "additionalProperties": false, "required": ["type", "anchor", "station_id"],
+      "properties": {
+        "type": {"enum": ["wall", "tabletop"]},
+        "anchor": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "prefixItems": [
+            {"type": "integer", "minimum": 0, "maximum": 255},
+            {"type": "integer", "minimum": 0, "maximum": 191}
+          ]
+        },
+        "station_id": {"$ref": "#/$defs/id"},
+        "host": {"$ref": "#/$defs/id"}
+      },
+      "if": {"properties": {"type": {"const": "tabletop"}}},
+      "then": {"required": ["host"]},
+      "else": {"not": {"required": ["host"]}}
+    }
   }
 }
