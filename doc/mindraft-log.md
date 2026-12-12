@@ -1101,3 +1101,15 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 使用隔离的真实 vault 记忆与原有场景执行 `scripts.scene.generate_scene`。DeepSeek `deepseek-v4-flash` 对最终版本的一份真实记忆调用一次且无重试，更新行为时保留旧场景和演化记录。相同输入再次调用命中缓存。清晰的合成桌面养护习惯触发盆栽一次调用，使用桌面锚点。
 - Python 离线 116 项与 Node 14 项回归通过。Chrome smoke 验证 800px 与 1200px。用同一渲染器核对 12 件物件的合成场景和真实 vault 的现有场景。见[桌面分层摆放](screenshots/pixel-world-placement/layered-room-1200.png)、[窄屏分层摆放](screenshots/pixel-world-placement/layered-room-390.png)及[升级后的真实场景](screenshots/pixel-world-placement/real-vault-room.png)。
 - `.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 通过。固定响应核对增量处理、场景导出恢复、历史保留与相同输入零调用。
+
+### 2026-12-12 Option A 道具批次 01
+
+- 将用户验收的阅读脚凳、桌面计时器和墙面地图追加到素材清单，沿用兼容版本 `2.0.0`。脚凳采用最终确认的 15 × 11 逻辑像素尺寸。三个物件沿用 `read`、`write` 和 `plan`。ImageGen 原图、提示、4× 导出脚本和 CC0 1.0 许可记录见[道具批次源素材](pixel-world/option-a-prop-pilot/README.md)。
+- 复制真实 vault 的记忆与场景状态，在隔离目录用 `scripts.scene.generate_scene` 回放两个已有修订并重导出，零模型调用。使用固定响应逐一布置三件新物件，旧物件与演化历史保留。相同输入命中缓存，桌面和墙面挂载点被占用时排除对应候选。
+- 使用 `seeded-history` 的隔离合成场景，测试 `deepseek-v4-flash` 的真实场景导演。第一个计时写作样本返回空文本字段，自动重试一次后仍被校验拒绝。加入计时前自我提醒的第二个样本通过校验并选中桌面计时器，零重试。
+- 离线 `python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 116 项，`node --test tests/world/*.test.mjs` 通过 14 项。原始 PNG 可从随附的 Swift 导出脚本逐字节复现。
+- `python -m tests.world.browser_smoke --channel chrome --output <临时目录>` 在 800px 和 1200px 通过。另检查 1200px 桌面和 390px 双倍像素密度窄屏。新物件正常加载，角色可到达交互站点。模拟缺失计时器 PNG 时回退到原有离线示例。见[脱敏后的真实存档](screenshots/option-a-prop-pilot/real-existing-1200.png)、[桌面道具预览](screenshots/option-a-prop-pilot/prop-pilot-1200.png)和[窄屏道具预览](screenshots/option-a-prop-pilot/prop-pilot-390.png)。
+
+### 2026-12-12 Git 交付流程
+
+- 移除 `AGENTS.md` 对 Git 操作的逐次人工审批要求，同步更新人机协作指南。按阶段选择分支，验证后提交、推送并创建 PR。
