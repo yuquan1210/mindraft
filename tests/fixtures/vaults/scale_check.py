@@ -14,6 +14,7 @@ from scripts import analyze, process_notes, related_notes, scene, utils
 from scripts.llm.base import BaseLLM
 from scripts.memory import archive_entry, sync_original_order
 from scripts.memory_state import create_initial_memory, DOMAINS, load_memory
+from scripts.note_graph import build_note_graph
 from scripts.note_sections import SECTION_ROUTE, read_note_frontmatter, write_section_note
 from scripts.recent_notes import build_note_catalog, find_section_document
 
@@ -255,6 +256,13 @@ def exercise(root, size, *, single_file=False):
             assert processor.chat_json.call_count == len(BATCH) + 4
             assert summary.chat_json.call_count == summary_calls
             assert director.chat_json.call_count == director_calls
+
+            start = perf_counter()
+            graph = build_note_graph(draft.parent, ai_notes, index, utils.get_relationships_path(config))
+            assert len(graph["nodes"]) == size + len(BATCH) + 1
+            assert len({node["id"] for node in graph["nodes"]}) == len(graph["nodes"])
+            assert len(graph["edges"]) == 1
+            print(f"Read-only graph projection for {len(graph['nodes']):,} notes: {perf_counter() - start:.2f}s")
 
     print("PASS: no duplicate processing, preserved history, correct recent notes, zero model calls on cached runs")
 

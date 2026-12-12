@@ -249,7 +249,7 @@
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
 | Phase 5 前：笔记分类浏览与产物整理 | 分类浏览与单文件默认布局已合并，日内续写已实现 | — | 分类浏览、单文件布局、稳定片段 ID、草稿重试、单篇刷新 |
-| Phase 5：笔记关联与链接增强 | Dashboard 与 Obsidian 相关笔记已合并（PR #13–15），网页摘要已实现 | 2026-12-12 | 按片段 ID 关联、双向链接、按需生成网页摘要。关系图待排期 |
+| Phase 5：笔记关联与链接增强 | Dashboard、Obsidian 相关笔记与网页摘要已合并（PR #13–16），全库关系图已实现 | 2026-12-12 | 按片段 ID 关联、双向链接、按需生成网页摘要、全库关系图 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
 
@@ -1064,3 +1064,10 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 在真实 vault 的隔离副本保留 21 篇原笔记与 21 份原有生成笔记，另加入一篇只读合成笔记，包含公开的 PEP 8 链接和一条缺页链接。DeepSeek `deepseek-v4-flash` 先处理这一篇合成样本，再通过 `run.py --summarize-url 2026-12-12-url-summary-sample.md 'https://peps.python.org/pep-0008/'` 生成摘要。初版摘要调用在一次应用重试后仍失败。检查同一公开页面的模型返回后，将提示中的目标长度收紧，最终验收的摘要调用无重试。确认摘要忠实覆盖一致性、缩进和行宽约定。相同命令重跑零次模型调用、无 Markdown 重写。缺页命令退出码为 1 并报告 HTTP 404。原始笔记、原有生成文件和分析状态均通过 SHA-256 对比。
 - 在隔离的 Obsidian 配置中打开验收生成文件，核对阅读视图中的来源链接和摘要正文。截图只含公开文章及合成笔记。见[Obsidian 阅读视图中的网页摘要](screenshots/phase-5c-url-summaries/obsidian-public-article.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 113 项，覆盖干跑、关联区块保留、摘要缓存恢复、刷新与公开地址检查。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
+
+### 2026-12-12 Phase 5D 全库关系图
+
+- 用户确认独立页面作为主视图。Dashboard 顶部「关系图」展示一篇原笔记对应的一个节点，段落阅读页的入口会定位到同一个节点。Canvas 按连通组自动排布，支持拖动和缩放。悬停显示基本信息及已有段落摘要，点击或轻点固定详情，也可通过下拉框定位。
+- 图复用段落指纹核验，将同两篇原笔记的多条片段关系归并为一条边，保留每条理由及段落链接。初次处理前的笔记、无有效边的笔记和旧拆分布局的笔记均可在图中定位。无笔记时显示空状态。后端读取原笔记文件名、生成笔记元数据和核验所需的生成段落。图接口提供预览元数据、链接和核验理由。
+- Chrome 使用真实 vault 的既有产物，逐一核对全部 21 篇原笔记对应一个节点，35 条片段核验理由归并为 30 条边。以跨三个日期的 Mindraft 项目验证 1200px 桌面悬停、390px 触屏轻点、理由、段落定位和分类上下文。零模型调用，原笔记、生成文件和分析状态的 SHA-256 对比一致。见[真实全库桌面图](screenshots/phase-5d-relationship-graph/real-vault-global-desktop.png)和[真实全库移动端图](screenshots/phase-5d-relationship-graph/real-vault-global-mobile.png)，内容逐字脱敏。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 114 项。`node --test tests/world/scene.test.mjs tests/world/note_graph_layout.test.mjs` 通过 12 项，覆盖小型图形和 5,000 节点坐标。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-global-graph-browser` 通过，合成工具交接表场景覆盖独立导航、悬停、选边、触屏、缩放、拖拽和空状态。见[合成笔记悬停详情](screenshots/phase-5d-relationship-graph/synthetic-global-hover-desktop.png)、[合成关联理由](screenshots/phase-5d-relationship-graph/synthetic-global-edge-mobile.png)和[空 vault](screenshots/phase-5d-relationship-graph/synthetic-global-empty-mobile.png)。`.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 和 5,000 篇场景通过，两次读取分别包含 1,011 和 5,011 个节点。Chrome 另验证 5,000 个合成节点可绘制、定位及缩放。

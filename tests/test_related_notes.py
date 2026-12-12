@@ -6,10 +6,12 @@ from urllib.request import urlopen
 
 import pytest
 
+from scripts.note_graph import build_note_graph, note_graph_id
 from scripts.note_sections import _replace_markdown, read_note_frontmatter, read_section_bodies, section_href, write_section_note
+from scripts.process_notes import write_ai_notes
 from scripts.related_notes import generate_related_notes, refresh_obsidian_links
 from scripts.serve import make_handler
-from scripts.utils import get_relationships_path
+from scripts.utils import get_ai_note_index_path, get_relationships_path
 
 
 def _section(vault, name, title, text, *, summary="Atlas repair register and tool inventory"):
@@ -73,10 +75,14 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
 
-        def page(section_id):
-            route = section_href(section_id)
+        def page(section_id, query=""):
+            route = section_href(section_id, query=query)
             with urlopen(f"http://127.0.0.1:{server.server_port}{route}", timeout=5) as response:
                 return response.read().decode()
+
+        def graph():
+            with urlopen(f"http://127.0.0.1:{server.server_port}/note-graph.json", timeout=5) as response:
+                return json.load(response)
 
         try:
             first_page = page(first)
@@ -86,8 +92,22 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
             assert "&lt;verified&gt;" in first_page
             assert "相关笔记" not in page(contrast)
 
+            reader = page(first, "domain=work&page=2")
+            first_id = note_graph_id("raw_notes/2026-12-01.md")
+            assert f'href="/relationships.html?note={first_id}&amp;domain=work&amp;page=2"' in reader
+            projected = graph()
+            assert len(projected["nodes"]) == 3
+            assert len(projected["edges"]) == 1
+            [record] = projected["edges"][0]["reasons"]
+            assert {section["href"] for section in record["sections"]} == {section_href(first), section_href(second)}
+            assert record["reason"].endswith("<verified>")
+            assert "Started ATLAS-37." not in json.dumps(projected)
+            assert "查看关系图" in page(contrast)
+
             target.write_text(target.read_text().replace("Closed ATLAS-37.", "New project started."))
             assert "相关笔记" not in page(first)
+            assert "查看关系图" in page(first)
+            assert graph() == {"nodes": projected["nodes"], "edges": []}
             with patch("scripts.related_notes.get_llm") as factory:
                 refresh_obsidian_links(config)
                 factory.assert_not_called()
@@ -101,6 +121,33 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
         finally:
             server.shutdown()
             worker.join(timeout=5)
+
+
+def test_global_graph_groups_fragments_and_includes_unprocessed_notes(tmp_path):
+    config = {"notes_vault_path": str(tmp_path)}
+    raw = tmp_path / "raw_notes"
+    raw.mkdir()
+    (raw / "draft.md").write_text("Unprocessed private body", encoding="utf-8")
+    fragments = [{"title": title, "category": "work/projects", "summary": "Atlas repair register and tool inventory",
+                  "rewritten_content": "Continued ATLAS-37."} for title in ("Atlas repair register", "Atlas inventory")]
+    write_section_note(tmp_path, "2026-12-01.md", fragments)
+    write_section_note(tmp_path, "2026-12-02.md", fragments)
+    write_ai_notes(tmp_path, "legacy.md", fragments)
+    model = Mock()
+    model.chat_json.side_effect = _check_candidates
+    with patch("scripts.related_notes.get_llm", return_value=model):
+        generate_related_notes(config)
+
+    graph = build_note_graph(raw, tmp_path / "ai_notes", get_ai_note_index_path(config), get_relationships_path(config))
+    nodes = {entry["title"]: entry for entry in graph["nodes"]}
+    assert {title: len(node["sections"]) for title, node in nodes.items()} == {
+        "2026-12-01": 2, "2026-12-02": 2, "draft": 0, "legacy": 2,
+    }
+    assert all(section["href"].startswith("/ai_notes/") for section in nodes["legacy"]["sections"])
+    assert "Unprocessed private body" not in json.dumps(graph)
+    [edge] = graph["edges"]
+    assert {edge["source"], edge["target"]} == {nodes["2026-12-01"]["id"], nodes["2026-12-02"]["id"]}
+    assert len(edge["reasons"]) == 4
 
 
 def test_obsidian_link_targets_one_of_two_sections_with_the_same_title(tmp_path):

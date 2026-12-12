@@ -242,15 +242,21 @@ def _verified_pairs(pairs, sections, evidence):
             yield left, right, record["reason"]
 
 
+def verified_related_pairs(state_path, ai_notes_dir, indexed, sections):
+    pairs = _load_pairs(state_path)
+    endpoints = {key for pair, record in pairs.items() if record["reason"] and all(item in sections for item in pair)
+                 for key in pair}
+    evidence = _section_evidence(ai_notes_dir, indexed, sections, endpoints)
+    return _verified_pairs(pairs, sections, evidence)
+
+
 def refresh_obsidian_links(config: dict):
     """Remove stale links after a single-note refresh without using a model."""
     ai_notes_dir = Path(config["notes_vault_path"]).expanduser().resolve() / "ai_notes"
-    pairs = _load_pairs(get_relationships_path(config))
     indexed = index_note_documents(ai_notes_dir, get_ai_note_index_path(config), read_only=True)
     sections = unique_sections(indexed)
-    endpoints = {key for pair, record in pairs.items() if record["reason"] for key in pair if key in sections}
-    evidence = _section_evidence(ai_notes_dir, indexed, sections, endpoints)
-    write_verified_links(ai_notes_dir, indexed, sections, _verified_pairs(pairs, sections, evidence))
+    write_verified_links(ai_notes_dir, indexed, sections,
+                         verified_related_pairs(get_relationships_path(config), ai_notes_dir, indexed, sections))
 
 
 def related_sections(state_path, ai_notes_dir, indexed, sections, document_path, document_bodies):
