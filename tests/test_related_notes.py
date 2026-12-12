@@ -4,16 +4,18 @@ from threading import Thread
 from unittest.mock import Mock, patch
 from urllib.request import urlopen
 
+import pytest
+
 from scripts.note_sections import read_note_frontmatter, section_href, write_section_note
 from scripts.related_notes import generate_related_notes
 from scripts.serve import make_handler
 from scripts.utils import get_relationships_path
 
 
-def _section(vault, name, title, text):
+def _section(vault, name, title, text, *, summary="Atlas repair register and tool inventory"):
     path = write_section_note(vault, name, [{
         "category": "work/projects", "title": title,
-        "summary": "Atlas repair register and tool inventory", "rewritten_content": text,
+        "summary": summary, "rewritten_content": text,
     }])
     return path, read_note_frontmatter(path)["sections"][0]["id"]
 
@@ -23,9 +25,10 @@ def _check_candidates(system, user):
     assert "具体证据" in system
     links = []
     for number, endpoints in payload["pairs"].items():
-        bodies = [payload["sections"][str(key)]["text"] for key in endpoints]
+        bodies = [payload["sections"][str(key)]["lines"]["3"] for key in endpoints]
         if all("ATLAS-37" in body for body in bodies):
-            links.append({"pair": int(number), "reason": "同一 ATLAS-37 清单的续记 <verified>"})
+            links.append({"pair": int(number), "reason": "同一 ATLAS-37 清单的续记 <verified>",
+                          "evidence": [3, 3]})
     return {"links": links}
 
 
@@ -81,12 +84,17 @@ def test_related_links_resolve_both_ways_after_move_and_hide_when_stale(tmp_path
             worker.join(timeout=5)
 
 
-def test_invalid_related_result_retries_and_next_analysis_can_recover(tmp_path):
+@pytest.mark.parametrize("invalid_link", [
+    {"pair": 2, "reason": "编号不存在", "evidence": [3, 3]},
+    {"pair": 1, "reason": "引文不存在", "evidence": [3, 99]},
+    {"pair": 1, "reason": "缺少引文"},
+])
+def test_invalid_related_result_retries_and_next_analysis_can_recover(tmp_path, invalid_link):
     config = {"notes_vault_path": str(tmp_path)}
     _section(tmp_path, "2026-12-01.md", "Atlas repair register", "Started ATLAS-37.")
     _section(tmp_path, "2026-12-02.md", "Atlas tool inventory", "Closed ATLAS-37.")
     model = Mock()
-    invalid = {"links": [{"pair": 2, "reason": "编号不存在"}]}
+    invalid = {"links": [invalid_link]}
     model.chat_json.side_effect = [invalid, invalid]
     with patch("scripts.related_notes.get_llm", return_value=model):
         generate_related_notes(config)
@@ -96,3 +104,74 @@ def test_invalid_related_result_retries_and_next_analysis_can_recover(tmp_path):
         generate_related_notes(config)
     assert model.chat_json.call_count == 3
     assert get_relationships_path(config).is_file()
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    (("Dovetail", "给老想法做个原型。", "Dovetail 最初想把社区植物记成地图。"),
+     ("导入功能", "这一轮开始写导入脚本。", "Dovetail 已经能导入树木清单。")),
+    (("导入对账", "排查迁移后的行数差异。", "修改 Flowdesk 的 route_type 后状态没变，更新没有传到索引。"),
+     ("筛选差异", "同一条件查出了不同结果。", "Flowdesk 更改 route type 但仍处于 closed 时，没触发索引同步。")),
+    (("半年目标", "为下一步找方向。", "本周要问阿水当 sponsor。"),
+     ("审批进度", "完成周内待办。", "已经和阿水确认由她担任 sponsor。")),
+], ids=["named-project", "same-trigger-and-effect", "plan-and-outcome"])
+def test_relationship_candidates_can_use_clues_in_the_body(tmp_path, first, second):
+    config = {"notes_vault_path": str(tmp_path)}
+    ids = []
+    for day, (title, summary, body) in enumerate((first, second), 1):
+        _, section_id = _section(tmp_path, f"2026-12-0{day}.md", title, body, summary=summary)
+        ids.append(section_id)
+
+    def evaluate(system, user):
+        payload = json.loads(user)
+        assert "具体证据" in system
+        assert len(payload["pairs"]) == 1
+        excerpts = [payload["sections"][str(key)]["lines"]["3"] for key in payload["pairs"]["1"]]
+        assert set(excerpts) == {first[2], second[2]}
+        return {"links": [{"pair": 1, "reason": "同一事项有后续记录", "evidence": [3, 3]}]}
+
+    with patch("scripts.related_notes.get_llm") as factory:
+        factory.return_value.chat_json.side_effect = evaluate
+        generate_related_notes(config)
+        factory.return_value.chat_json.assert_called_once()
+
+    records = json.loads(get_relationships_path(config).read_bytes())["pairs"]
+    assert records[" ".join(sorted(ids))]["reason"] == "同一事项有后续记录"
+
+
+@pytest.mark.parametrize(("summary", "first", "second"), [
+    ("例行跑步 routine training", "周一在河边慢跑，天气凉快。", "周日去操场慢跑，碰到阵雨。"),
+    ("记录数据删除 delete handling", "用命令行删除废弃的实验数据表。", "给客户请求加软删除标记。"),
+], ids=["repeated-routine", "different-deletion-objects"])
+def test_weak_existing_links_are_reverified_and_can_be_removed(tmp_path, summary, first, second):
+    config = {"notes_vault_path": str(tmp_path)}
+    _section(tmp_path, "2026-12-01.md", "第一条", first, summary=summary)
+    _section(tmp_path, "2026-12-02.md", "第二条", second, summary=summary)
+    state_path = get_relationships_path(config)
+
+    def legacy_match(system, user):
+        return {"links": [{"pair": 1, "reason": "有同一活动或操作", "evidence": [3, 3]}]}
+
+    def evaluate(system, user):
+        assert "两次做同样的例行活动、两种对象的相似操作" in system
+        assert len(json.loads(user)["pairs"]) == 1
+        return {"links": []}
+
+    with patch("scripts.related_notes.get_llm") as factory:
+        model = factory.return_value
+        with patch("scripts.related_notes.VERIFICATION_VERSION", 1):
+            model.chat_json.side_effect = legacy_match
+            generate_related_notes(config)
+        old_state = state_path.read_bytes()
+        assert next(iter(json.loads(old_state)["pairs"].values()))["reason"]
+
+        model.chat_json.side_effect = OSError("temporary failure")
+        generate_related_notes(config)
+        assert model.chat_json.call_count == 3
+        assert state_path.read_bytes() == old_state
+
+        model.chat_json.side_effect = evaluate
+        generate_related_notes(config)
+        generate_related_notes(config)
+        assert model.chat_json.call_count == 4
+
+    assert next(iter(json.loads(state_path.read_bytes())["pairs"].values()))["reason"] is None

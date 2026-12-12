@@ -19,31 +19,32 @@ from scripts.utils import get_ai_note_index_path, get_relationships_path, safe_w
 
 logger = logging.getLogger("mindraft")
 STATE_VERSION = 1
+# Increment when existing decisions need to be checked under new verification rules.
+VERIFICATION_VERSION = 2
 CANDIDATES_PER_SECTION = 3
-PAIRS_PER_REQUEST = 12
+BODY_CANDIDATES_PER_SECTION = 2
+PAIRS_PER_REQUEST = 4
 BODY_PREVIEW_LENGTH = 1_200
+MARKDOWN_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
 TERMS = re.compile(r"[\u3400-\u9fff]+|[a-z][a-z0-9]{2,}")
 COMMON_WORDS = frozenset((
     "and are but for from had has how into its new not note of our the their this was were what when with you"
 ).split())
 
 
-def _terms(title: str, summary: str) -> set[str]:
-    text = unicodedata.normalize("NFKC", f"{title} {summary}").casefold()
+def _terms(text: str, han_width: int) -> set[str]:
+    text = unicodedata.normalize("NFKC", text).casefold()
     terms = set()
     for term in TERMS.findall(text):
         if term.isascii():
             if term not in COMMON_WORDS:
                 terms.add(term)
         else:
-            terms.update(term[index:index + 2] for index in range(len(term) - 1))
+            terms.update(term[index:index + han_width] for index in range(len(term) - han_width + 1))
     return terms
 
 
-def _candidate_pairs(sections: dict) -> set[tuple[str, str]]:
-    """Shortlist sections with specific shared terms across source notes."""
-    terms_by_section = {key: _terms(entry["title"] or "", entry["summary"])
-                        for key, (_, entry) in sections.items()}
+def _shortlist_pairs(sections, terms_by_section, limit, *, headline_terms=None):
     postings = defaultdict(list)
     for key, terms in terms_by_section.items():
         for term in terms:
@@ -59,14 +60,35 @@ def _candidate_pairs(sections: dict) -> set[tuple[str, str]]:
             matches = postings[term]
             if not 1 < len(matches) <= rare_limit:
                 continue
+            # A whole word can name a project, ticket or task on its own. The
+            # body search also uses longer Chinese terms to limit incidental matches.
+            weight = 2 if headline_terms is not None and term.isascii() else 1
             for other in matches:
-                if sections[other][1]["source"] != source:
-                    shared[other] += 1
-                    scores[other] += 1 / len(matches)
+                if sections[other][1]["source"] == source:
+                    continue
+                shared[other] += weight
+                emphasized = headline_terms is not None and (
+                    term in headline_terms[key] or term in headline_terms[other]
+                )
+                scores[other] += weight * (2 if emphasized else 1) / len(matches)
         ranked = sorted((other for other in shared if shared[other] >= 2),
                         key=lambda other: (-scores[other], other))
-        candidates.update(tuple(sorted((key, other))) for other in ranked[:CANDIDATES_PER_SECTION])
+        candidates.update(tuple(sorted((key, other))) for other in ranked[:limit])
     return candidates
+
+
+def _candidate_pairs(sections, evidence):
+    """Shortlist specific overlaps across source notes, using separate body slots."""
+    headlines = {key: f'{entry["title"] or ""} {entry["summary"]}'
+                 for key, (_, entry) in sections.items() if key in evidence}
+    headline_pairs = _shortlist_pairs(
+        sections, {key: _terms(text, 2) for key, text in headlines.items()}, CANDIDATES_PER_SECTION
+    )
+    body_headlines = {key: _terms(headlines[key], 3) for key in evidence}
+    body_terms = {key: body_headlines[key] | _terms(content["text"], 3)
+                  for key, (content, _) in evidence.items()}
+    return headline_pairs | _shortlist_pairs(sections, body_terms, BODY_CANDIDATES_PER_SECTION,
+                                             headline_terms=body_headlines)
 
 
 def _load_pairs(path: Path) -> dict:
@@ -118,26 +140,40 @@ def _section_evidence(ai_notes_dir, indexed, sections, section_ids, *, loaded=No
             body = bodies[section_id]
             content = {"date": journal_date(Path(entry["source"]).name), "title": entry["title"] or "",
                        "summary": entry["summary"], "text": body}
-            fingerprint = sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
-            evidence[section_id] = ({**content, "text": body[:BODY_PREVIEW_LENGTH]}, fingerprint)
+            fingerprint = sha256(json.dumps([VERIFICATION_VERSION, content], ensure_ascii=False).encode()).hexdigest()
+            preview = MARKDOWN_COMMENT.sub(" ", body[:BODY_PREVIEW_LENGTH]).strip()
+            evidence[section_id] = ({**content, "text": preview}, fingerprint)
     return evidence
 
 
 def _verify_pairs(batch, evidence, llm, prompt):
     section_keys = dict.fromkeys(endpoint for pair in batch for endpoint in pair)
     numbers = {key: number for number, key in enumerate(section_keys, start=1)}
+    numbered_sections = {}
+    for key, number in numbers.items():
+        content = evidence[key][0]
+        lines = [content["title"], content["summary"], *content["text"].splitlines()]
+        numbered_sections[number] = {
+            "date": content["date"],
+            "lines": dict(enumerate((line.strip() for line in lines if line.strip()), start=1)),
+        }
     payload = {
-        "sections": {numbers[key]: evidence[key][0] for key in section_keys},
+        "sections": numbered_sections,
         "pairs": {number: [numbers[key] for key in pair] for number, pair in enumerate(batch, start=1)},
     }
 
-    def validate_numbers(result):
+    def validate_links(result):
         found = [link["pair"] for link in result["links"]]
         if len(found) != len(set(found)) or any(number > len(batch) for number in found):
             raise ValueError("关联结果包含重复或不存在的候选编号")
+        for link in result["links"]:
+            endpoints = payload["pairs"][link["pair"]]
+            if any(line not in numbered_sections[endpoint]["lines"]
+                   for endpoint, line in zip(endpoints, link["evidence"])):
+                raise ValueError("关联引文编号未出现在对应片段中")
 
     result = call_with_retry(llm, prompt, json.dumps(payload, ensure_ascii=False), RELATED_NOTES_SCHEMA,
-                             validate_result=validate_numbers)
+                             validate_result=validate_links)
     return {link["pair"]: link["reason"].strip() for link in result["links"]}
 
 
@@ -147,20 +183,22 @@ def generate_related_notes(config: dict, *, dry_run: bool = False):
     previous = _load_pairs(state_path)
     indexed = index_note_documents(ai_notes_dir, get_ai_note_index_path(config), read_only=True)
     sections = unique_sections(indexed)
-    candidates = _candidate_pairs(sections)
+    evidence = _section_evidence(ai_notes_dir, indexed, sections, sections)
+    candidates = _candidate_pairs(sections, evidence)
     candidates.update(pair for pair, record in previous.items() if record["reason"]
                       and all(endpoint in sections for endpoint in pair)
                       and sections[pair[0]][1]["source"] != sections[pair[1]][1]["source"])
-    evidence = _section_evidence(ai_notes_dir, indexed, sections, {key for pair in candidates for key in pair})
     pairs = {}
     pending = []
     for pair in sorted(candidates):
         if not all(key in evidence for key in pair):
             continue
         fingerprints = [evidence[key][1] for key in pair]
-        if pair in previous and previous[pair]["fingerprints"] == fingerprints:
+        if pair in previous:
+            # Retain the retry target if a batch fails. The viewer checks the
+            # fingerprints and hides decisions that are stale or predate this policy.
             pairs[pair] = previous[pair]
-        else:
+        if pair not in previous or previous[pair]["fingerprints"] != fingerprints:
             pending.append(pair)
 
     if pending:
@@ -184,8 +222,10 @@ def generate_related_notes(config: dict, *, dry_run: bool = False):
         state = {"version": STATE_VERSION, "pairs": {" ".join(pair): record for pair, record in sorted(pairs.items())}}
         try:
             safe_write_json(state_path, state)
+            checked = [record for pair, record in pairs.items()
+                       if record["fingerprints"] == [evidence[key][1] for key in pair]]
             logger.info("笔记关联已更新：%d 对已核对，%d 对有明确关联",
-                        len(pairs), sum(record["reason"] is not None for record in pairs.values()))
+                        len(checked), sum(record["reason"] is not None for record in checked))
         except OSError as exc:
             logger.warning("无法保存笔记关联：%s", exc)
 

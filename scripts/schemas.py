@@ -71,11 +71,14 @@ RELATED_NOTES_SCHEMA = {
     "additionalProperties": False,
     "properties": {"links": {"type": "array", "items": {
         "type": "object",
-        "required": ["pair", "reason"],
+        "required": ["pair", "reason", "evidence"],
         "additionalProperties": False,
         "properties": {
             "pair": {"type": "integer", "minimum": 1},
             "reason": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S"},
+            "evidence": {"type": "array", "minItems": 2, "maxItems": 2, "items": {
+                "type": "integer", "minimum": 1,
+            }},
         },
     }}},
 }

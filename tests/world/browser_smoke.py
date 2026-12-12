@@ -321,9 +321,9 @@ def check_related_note_browser(browser, output):
 
         def evaluate(system, user):
             payload = json.loads(user)
-            return {"links": [{"pair": int(number), "reason": reason}
+            return {"links": [{"pair": int(number), "reason": reason, "evidence": [3, 3]}
                               for number, ids in payload["pairs"].items()
-                              if all("ATLAS-37" in payload["sections"][str(key)]["text"] for key in ids)]}
+                              if all("ATLAS-37" in payload["sections"][str(key)]["lines"]["3"] for key in ids)]}
 
         model = Mock()
         model.chat_json.side_effect = evaluate
