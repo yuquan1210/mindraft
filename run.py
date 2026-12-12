@@ -22,10 +22,14 @@ def main():
                         help="调用 LLM 但不写入任何业务状态文件、不启动服务")
     parser.add_argument("--refresh-note", metavar="FILENAME",
                         help="仅刷新指定原笔记的单文件产物和 Dashboard 笔记数据")
+    parser.add_argument("--summarize-url", nargs=2, metavar=("FILENAME", "URL"),
+                        help="为指定原笔记中的一个网页生成摘要，写入单文件产物")
     args = parser.parse_args()
 
     if args.refresh_note is not None and (args.dashboard or args.rebuild):
         parser.error("--refresh-note 不能与 --dashboard / --rebuild 同时使用")
+    if args.summarize_url and (args.analyze or args.dashboard or args.rebuild or args.refresh_note):
+        parser.error("--summarize-url 只能单独使用或与 --dry-run 同时使用")
     if args.dashboard and (args.dry_run or args.analyze):
         parser.error("--dashboard 不能与 --dry-run / --analyze 同时使用")
     if args.rebuild and args.dry_run:
@@ -54,6 +58,15 @@ def main():
                 removed = reset_analysis_state(config)
             logger = setup_logging(config)
             logger.info("Mindraft 启动 | dry_run=%s", args.dry_run)
+            if args.summarize_url:
+                from scripts.url_summaries import summarize_url
+
+                try:
+                    summarize_url(config, *args.summarize_url, dry_run=args.dry_run)
+                except (ValueError, OSError) as exc:
+                    logger.error("%s", exc)
+                    raise SystemExit(1) from exc
+                return
             if args.refresh_note is not None:
                 from scripts.analyze import export_note_data
                 from scripts.process_notes import NoteRefreshError, refresh_note
