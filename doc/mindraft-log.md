@@ -1048,3 +1048,10 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 分类笔记每页最多 50 条，列表上方显示当前页与总页数，多页列表的顶部和底部均可翻页。筛选变化回到第一页。页码、领域和子类写入 URL，浏览器历史与段落阅读页的返回入口可恢复该位置。
 - 打开分类段落、查看 Markdown 和返回分类笔记使用带无障碍名称的图标。段落在原标签页打开，阅读页展示当前段落及其相关笔记，同篇其他段落从折叠入口打开。段落 ID 序号超过 5 时仍可从分类列表读取和打开。
 - Chrome 使用已有真实 vault 产物核对了两页分别显示 50 和 23 条，确认打开图标、窄屏阅读、相关笔记和返回第二页。笔记和状态文件校验和一致，过程无需模型调用。见[桌面分类第二页](screenshots/phase-5a-matching/category-page-2-desktop.png)与[窄屏段落阅读页](screenshots/phase-5a-matching/section-reader-mobile.png)。合成浏览器场景覆盖了 101 条的分页边界、筛选恢复、同篇跳转、缺正文和空分类。离线 Python 106 项和 Node 10 项均通过。
+
+### 2026-12-12 Phase 5B Obsidian 段落链接
+
+- 常规分析把已通过指纹检查的关联双向写入单文件生成笔记。段落标题下的「相关笔记」区块用 vault 相对路径和稳定片段 ID 对应的块引用直达目标。先安装锚点，再写链接。目标移动后按当前索引更新路径，失效或无法定位的目标从投影移除。单篇刷新只用已核验的缓存同步链接。
+- Obsidian 区块位于受管的 Markdown 注释之间，指纹、模型输入和 Dashboard 正文均读取原段落内容。每份生成笔记原子写入，未变化的文件直接复用。旧拆分文件继续通过原有入口浏览。
+- 在真实 vault 的隔离副本调用 `generate_related_notes`，将 21 份生成笔记中 73 个段落的 34 对已核验关联投影为 68 条链接。逐条检查目标路径和锚点。初次投影与原样重跑均为零次模型调用，重跑未改写 Markdown。原始笔记、生成正文、frontmatter 与核验缓存通过对比，原 vault 校验和一致。用隔离的 Obsidian 1.11.7 配置验证双向跳到精确块行，并通过阅读视图点击链接。见[Obsidian 相关段落脱敏截图](screenshots/phase-5b-obsidian-links/real-vault-obsidian-related-section.png)。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 108 项，覆盖同名标题、移动文件、失效链接、干跑及写入失败恢复。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。

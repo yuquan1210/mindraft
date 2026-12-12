@@ -57,10 +57,12 @@ def main():
             if args.refresh_note is not None:
                 from scripts.analyze import export_note_data
                 from scripts.process_notes import NoteRefreshError, refresh_note
+                from scripts.related_notes import refresh_obsidian_links
 
                 try:
                     memory = refresh_note(config, args.refresh_note, dry_run=args.dry_run)
                     if not args.dry_run:
+                        refresh_obsidian_links(config)
                         export_note_data(config, memory)
                 except (NoteRefreshError, OSError) as exc:
                     logger.error("%s", exc)
