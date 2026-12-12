@@ -65,6 +65,13 @@ PROCESS_NOTE_SCHEMA = {
     },
 }
 
+URL_SUMMARY_SCHEMA = {
+    "type": "object",
+    "required": ["summary"],
+    "additionalProperties": False,
+    "properties": {"summary": {"type": "string", "maxLength": 260, "pattern": "\\S"}},
+}
+
 RELATED_NOTES_SCHEMA = {
     "type": "object",
     "required": ["links"],

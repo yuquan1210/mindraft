@@ -313,7 +313,7 @@ System Prompt = 角色定义 + 记忆摘要 + 挂载的 Skill 规则集
 | `dashboard_summary` | `summary_style` + `analysis_style` | 每日洞察、五域摘要、性格侧写（同一次调用） |
 | `compress_memory` | `memory_compression` | 五域浓缩字符串 |
 
-> 链接增强和像素场景导演是后续规划操作，尚未接入。`profile.json` 当前由 `dashboard_summary` 拆出，不额外调用 `generate_profile` 或 `generate_mbti_description`。
+`--summarize-url` 使用 `URL_SUMMARY_ROLE`，模型输入仅包含页面标题与正文节选。`profile.json` 由 `dashboard_summary` 拆出。
 
 → 实现代码：`scripts/skill_loader.py`
 
@@ -378,8 +378,6 @@ part: 1/2
 
 ...（AI 对原始笔记的清晰重写版本：结构化表达，补充必要背景知识）...
 
-> 📎 [来源标题](https://example.com)：（该 URL 对应内容的摘要）
-
 <!-- ❓ 待补充：这里提到的"权限漏洞"具体是哪种场景？AI 无法从现有上下文推断，请补充更多信息。 -->
 ```
 
@@ -415,8 +413,7 @@ AI 对原始笔记的核心处理是**重写**，而非仅整理或追加。
 重写原则：
   · 保留原文所有核心信息，补充可从上下文或 AI 知识合理推断的背景
   · 如涉及代码/技术内容，格式化为规范的 markdown 代码块
-  · 笔记中的 URL → 抓取页面内容 → 生成摘要 → 以引用块追加（Phase 5 规划，当前仅作为 skill 规则文本存在，无抓取代码）
-    格式：> 📎 [页面标题](url)：内容摘要
+  · 保留原笔记中链接及作者的描述。网页摘要由独立的 --summarize-url 命令生成。
 
 无法推断内容的处理（禁止幻觉）：
   · AI 无法从已有知识推断的内容 → 添加注释要求作者补充
@@ -1065,7 +1062,9 @@ run.py 执行
 ### Phase 5 — 笔记关联与链接增强（MVP 后，独立排期）
 
 1. **Dashboard 相关笔记**。沿用 [§5.5 的片段 ID](#55-笔记关联关系) 发现同一项目、事件或明确延续的片段。展示具体理由，以真实 vault 中反复出现的主题核对关联质量。
-2. **笔记链接增强**。在生成文件中提供 Obsidian 链接，支持 URL 抓取与摘要，并以已验证的关联为数据源呈现关系图。每项独立确认范围和验收。
+2. **Obsidian 相关笔记**。常规分析将已核验的关联写入生成 Markdown，使用稳定片段 ID 对应的块锚点直达目标。
+3. **网页摘要**。`python run.py --summarize-url FILENAME URL` 读取指定原笔记的一条公开 HTTP 或 HTTPS 链接，将来源和摘要写在对应单文件产物开头。成功摘要按 URL 缓存，刷新笔记时只保留仍出现在原文中的来源。支持服务端直接返回的 HTML 和纯文本，无法获取时通过终端说明原因。
+4. **关系图**。计划以已核验的关联为数据源，范围和验收独立确认。
 
 追问闭环仍属于未来目标。`raw_notes/` 始终只读。
 

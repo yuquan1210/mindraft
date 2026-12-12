@@ -67,6 +67,16 @@ python run.py --analyze --refresh-note 2026-12-11.md
 
 移动生成文件后仍可从现有链接打开该段落。修改任一段落后，旧关系会暂时从页面隐去，下次常规分析会依据更新后的内容重新核对。浏览阶段直接读取已有分析结果。
 
+### 摘要一篇链接文章
+
+先分析笔记，再指定原笔记的文件名和其中的一条公开网页链接。
+
+```bash
+python run.py --summarize-url 2026-12-12.md 'https://peps.python.org/pep-0008/'
+```
+
+摘要和来源链接会写在对应单文件生成笔记的开头，可在 Obsidian 中阅读。每份生成笔记显示最近一次成功生成的网页摘要。同一个 URL 再次使用时会复用缓存。无法读取网页时，终端会显示原因，已有摘要保留。可加 `--dry-run` 验证流程，业务文件保持原样。
+
 ## 环境要求
 
 - Python 3.10 或以上（代码使用 `match` 和 `X | Y` 类型语法）。
@@ -191,6 +201,7 @@ python run.py
 | --- | --- |
 | `python run.py` | 处理新笔记、生成 Dashboard 数据、启动服务并打开浏览器 |
 | `python run.py --analyze` | 处理新笔记并生成数据，完成后退出，不启动服务 |
+| `python run.py --summarize-url FILENAME URL` | 为指定笔记中的一条公开网页链接生成摘要 |
 | `python run.py --dashboard` | 仅启动服务展示已有数据，不调用 LLM；无需 API key |
 | `python run.py --dry-run` | 调用 LLM，在内存中模拟处理和分析，不保存业务数据、不启动服务 |
 | `python run.py --help` | 查看命令说明 |
@@ -203,7 +214,7 @@ python run.py
 
 ### 从头重建（会清空已有分析结果）
 
-`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、场景状态、AI 笔记索引、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。需要保留历史时，应先备份整个笔记目录。普通更新应使用 `--analyze`。
+`--rebuild` 会删除 `ai_notes/`、记忆状态（包括历史归档）、场景状态、AI 笔记索引、关联记录、网页摘要缓存、Dashboard JSON 数据及处理日志，然后重新分析原始笔记并启动服务。需要保留历史时，应先备份整个笔记目录。普通更新应使用 `--analyze`。
 
 ```bash
 python run.py --rebuild

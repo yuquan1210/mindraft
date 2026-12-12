@@ -37,6 +37,10 @@ def get_relationships_path(config: dict) -> Path:
     return get_memory_path(config).with_name("relationships.json")
 
 
+def get_url_summaries_path(config: dict) -> Path:
+    return get_memory_path(config).with_name("url_summaries.json")
+
+
 def pixel_world_enabled(config: dict) -> bool:
     world = config.get("pixel_world", {})
     return (isinstance(world, dict) and world.get("enabled", True) is True
@@ -179,6 +183,7 @@ def reset_analysis_state(config: dict) -> list[str]:
     - {vault}/.mindraft/scene_state.json
     - {vault}/.mindraft/ai_note_index.json
     - {vault}/.mindraft/relationships.json
+    - {vault}/.mindraft/url_summaries.json
     - {mindraft}/logs/process_log.jsonl（按 config.logging.file 定位）
     - {vault}/ai_notes/ 整个目录
     - dashboard/data/*.json
@@ -194,6 +199,7 @@ def reset_analysis_state(config: dict) -> list[str]:
         get_scene_state_path(config),
         get_ai_note_index_path(config),
         get_relationships_path(config),
+        get_url_summaries_path(config),
         get_log_path(config),
         vault / "analysis" / "memory.json",  # 旧布局遗留，一并清除
     ]:

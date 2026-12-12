@@ -15,6 +15,8 @@ SECTION_ID = re.compile(r"section-[0-9a-f]{32}-[1-9][0-9]*")
 SECTION_MARKER = re.compile(rf"^<!-- mindraft: ({SECTION_ID.pattern}) -->\n", re.MULTILINE)
 SECTION_ROUTE = "/note-sections/"
 OBSIDIAN_END = "\n\n<!-- /mindraft:obsidian -->\n\n"
+URL_SUMMARY_START = "<!-- mindraft:url-summary -->\n\n"
+URL_SUMMARY_END = "\n\n<!-- /mindraft:url-summary -->\n\n"
 
 
 def read_note_frontmatter(path: Path) -> dict:
@@ -65,7 +67,7 @@ def _assign_section_ids(source: str, fragments: list[dict], previous: dict) -> t
 
 def write_section_note(vault: Path, raw_name: str, fragments: list[dict], *,
                        source_hash: str | None = None, target: Path | None = None,
-                       previous: dict | None = None) -> Path:
+                       previous: dict | None = None, source_content: str | None = None) -> Path:
     if Path(raw_name).name != raw_name or not raw_name.endswith(".md"):
         raise ValueError("Expected a Markdown filename")
     generated_dir = vault.resolve() / "ai_notes"
@@ -101,9 +103,17 @@ def write_section_note(vault: Path, raw_name: str, fragments: list[dict], *,
     if previous:
         metadata["last_section_number"] = last_number
     frontmatter = yaml.safe_dump(metadata, allow_unicode=True, sort_keys=False)
+    summary_block = ""
+    if source_content is not None:
+        existing = target.read_text(encoding="utf-8")
+        start, end = _url_summary_span(existing)
+        block = existing[start:end]
+        source_link = re.match(r"> .*?\]\(<([^>]+)>\)", block.removeprefix(URL_SUMMARY_START))
+        if source_link and contains_source_url(source_content, source_link[1]):
+            summary_block = block
     target.parent.mkdir(parents=True, exist_ok=True)
     # A retry after an interruption can replace the same uncheckpointed output.
-    _replace_markdown(target, f"---\n{frontmatter}---\n\n{''.join(markdown)}")
+    _replace_markdown(target, f"---\n{frontmatter}---\n\n{summary_block}{''.join(markdown)}")
     return target
 
 
@@ -116,6 +126,34 @@ def _replace_markdown(target: Path, markdown: str):
         os.replace(temporary_path, target)
     finally:
         temporary_path.unlink(missing_ok=True)
+
+
+def contains_source_url(markdown: str, url: str) -> bool:
+    boundary = r"$|[\s<>\])}'\"。，、；！？]"
+    return re.search(rf"(?<![\w/?=&%#-]){re.escape(url)}(?={boundary}|[.,;!?](?:{boundary}))", markdown) is not None
+
+
+def _url_summary_span(markdown: str) -> tuple[int, int]:
+    header_end = markdown.find("\n---\n\n", 4)
+    if not markdown.startswith("---\n") or header_end < 0:
+        raise ValueError("无法定位生成笔记的 frontmatter")
+    start = header_end + len("\n---\n\n")
+    if not markdown.startswith(URL_SUMMARY_START, start):
+        return start, start
+    end = markdown.find(URL_SUMMARY_END, start + len(URL_SUMMARY_START))
+    if end < 0:
+        raise ValueError("生成笔记中的网页摘要缺少结束标记")
+    return start, end + len(URL_SUMMARY_END)
+
+
+def write_url_summary(path: Path, rendered: str) -> None:
+    markdown = path.read_text(encoding="utf-8")
+    start, end = _url_summary_span(markdown)
+    updated = markdown[:start] + URL_SUMMARY_START + rendered + URL_SUMMARY_END + markdown[end:]
+    if updated != markdown:
+        if path.resolve() != path or path.read_text(encoding="utf-8") != markdown:
+            raise OSError("生成笔记在更新前已移动或变化")
+        _replace_markdown(path, updated)
 
 
 def _section_body_spans(markdown: str, section_ids: set[str]) -> dict[str, tuple[int, int]]:

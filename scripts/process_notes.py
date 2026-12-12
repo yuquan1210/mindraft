@@ -166,7 +166,7 @@ def refresh_note(config: dict, raw_name: str, *, dry_run: bool = False) -> dict:
         result = _call_with_retry(note, memory, get_llm(config), config)
         if not dry_run:
             write_section_note(vault, raw_name, result["notes"], source_hash=source_hash,
-                               target=target, previous=previous)
+                               target=target, previous=previous, source_content=content)
     except Exception as exc:
         raise NoteRefreshError(f"刷新 {raw_name} 失败：{_friendly_error(exc)}") from exc
     logger.info("%s%s %s → %d 个段落", "[DRY-RUN] " if dry_run else "",

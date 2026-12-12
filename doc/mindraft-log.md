@@ -249,7 +249,7 @@
 | Phase 4B：记忆驱动场景行为 | ✅ 已实现并验证 | 2026-12-06 | `scene.py`、导演 role/skill/schema、`scene_state`、缓存、导出与恢复 |
 | Phase 4C：有限增量进化 | ✅ 已合并并通过用户验收 | 2026-12-07 | 稳定物件 id、有限新增、演化日志、真实 vault 端到端检查 |
 | Phase 5 前：笔记分类浏览与产物整理 | 分类浏览与单文件默认布局已合并，日内续写已实现 | — | 分类浏览、单文件布局、稳定片段 ID、草稿重试、单篇刷新 |
-| Phase 5：笔记关联与链接增强 | Dashboard 相关笔记已合并（PR #13） | 2026-12-11 | 按片段 ID 关联、关联原因、Dashboard 双向链接；后续规划 Obsidian 链接、URL 摘要和关系图 |
+| Phase 5：笔记关联与链接增强 | Dashboard 与 Obsidian 相关笔记已合并（PR #13–15），网页摘要已实现 | 2026-12-12 | 按片段 ID 关联、双向链接、按需生成网页摘要。关系图待排期 |
 | Future：多视角形象 | ⬜ 延后 | — | Work Me / Home Me、多房间、多角色、互动等 |
 
 
@@ -1055,3 +1055,12 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - Obsidian 区块位于受管的 Markdown 注释之间，指纹、模型输入和 Dashboard 正文均读取原段落内容。每份生成笔记原子写入，未变化的文件直接复用。旧拆分文件继续通过原有入口浏览。
 - 在真实 vault 的隔离副本调用 `generate_related_notes`，将 21 份生成笔记中 73 个段落的 34 对已核验关联投影为 68 条链接。逐条检查目标路径和锚点。初次投影与原样重跑均为零次模型调用，重跑未改写 Markdown。原始笔记、生成正文、frontmatter 与核验缓存通过对比，原 vault 校验和一致。用隔离的 Obsidian 1.11.7 配置验证双向跳到精确块行，并通过阅读视图点击链接。见[Obsidian 相关段落脱敏截图](screenshots/phase-5b-obsidian-links/real-vault-obsidian-related-section.png)。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 108 项，覆盖同名标题、移动文件、失效链接、干跑及写入失败恢复。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
+
+### 2026-12-12 Phase 5C 网页摘要
+
+- `python run.py --summarize-url FILENAME URL` 检查指定链接确实出现在原笔记中，再读取公开页面的标题和正文节选。摘要以带来源的引用块写在对应单文件生成笔记开头，每篇显示最近一次成功生成的网页摘要。常规笔记重写保留原链接和作者的描述。刷新时按原文是否仍包含该链接决定是否保留摘要。
+- 仅支持直接返回 HTML 或纯文本的公开 HTTP 和 HTTPS 页面。抓取限制地址、响应大小及跳转次数。模型输入仅包含页面标题与正文节选，返回值经过 Schema 校验，失败时自动重试一次。
+- 成功摘要按 URL 原子缓存到 `.mindraft/url_summaries.json`，相同 URL 重跑复用缓存和生成文件。页面不可用时终端报告原因，保留已有摘要。`--dry-run` 可验证流程，`--rebuild` 清除摘要缓存与可见产物。
+- 在真实 vault 的隔离副本保留 21 篇原笔记与 21 份原有生成笔记，另加入一篇只读合成笔记，包含公开的 PEP 8 链接和一条缺页链接。DeepSeek `deepseek-v4-flash` 先处理这一篇合成样本，再通过 `run.py --summarize-url 2026-12-12-url-summary-sample.md 'https://peps.python.org/pep-0008/'` 生成摘要。初版摘要调用在一次应用重试后仍失败。检查同一公开页面的模型返回后，将提示中的目标长度收紧，最终验收的摘要调用无重试。确认摘要忠实覆盖一致性、缩进和行宽约定。相同命令重跑零次模型调用、无 Markdown 重写。缺页命令退出码为 1 并报告 HTTP 404。原始笔记、原有生成文件和分析状态均通过 SHA-256 对比。
+- 在隔离的 Obsidian 配置中打开验收生成文件，核对阅读视图中的来源链接和摘要正文。截图只含公开文章及合成笔记。见[Obsidian 阅读视图中的网页摘要](screenshots/phase-5c-url-summaries/obsidian-public-article.png)。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 113 项，覆盖干跑、关联区块保留、摘要缓存恢复、刷新与公开地址检查。`node --test tests/world/scene.test.mjs` 通过 10 项。Chrome smoke 与 1,000、5,000 篇 `scale_check --single-file` 通过。
