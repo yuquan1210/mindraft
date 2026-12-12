@@ -36,8 +36,8 @@
   "props": {
     "writing_desk": {
       "src": "desk.png",
-      "width": 38,
-      "height": 39,
+      "width": 34,
+      "height": 35,
       "slot_type": "surface",
       "interactions": [
         "write"
@@ -45,8 +45,8 @@
     },
     "tea_table": {
       "src": "tea.png",
-      "width": 31,
-      "height": 23,
+      "width": 19,
+      "height": 14,
       "slot_type": "surface",
       "interactions": [
         "sip"
@@ -72,8 +72,8 @@
     },
     "reading-chair": {
       "src": "reading-chair.png",
-      "width": 33,
-      "height": 38,
+      "width": 22,
+      "height": 25,
       "slot_type": "surface",
       "interactions": [
         "read"

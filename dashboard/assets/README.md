@@ -4,4 +4,6 @@ The Option A studio, resident, furniture, and habit sprites were generated for M
 
 The room is 256 × 192 logical pixels. The character sheet has four 16 × 24 logical frames laid out horizontally. The manifest's `sprite_scale` is 4, so the room PNG is 1024 × 768 and each character frame is 64 × 96. Prop PNGs also use four times their listed dimensions. The renderer uses the logical dimensions for placement and the PNG dimensions for drawing.
 
+Use the resident and the approved furniture as scale references when preparing new props. The logical sprite bounds are 34 × 35 for the writing desk, 19 × 14 for the tea table and set, 22 × 25 for the reading chair, and 26 × 38 for the bookshelf. [See them on the same floor line in the Dashboard renderer](../../doc/screenshots/pixel-world-option-a/furniture-scale.png).
+
 The Option A release uses manifest compatibility version 2.0.0 and the v1 JSON schema. It includes 25 prop IDs with their supported interactions and slot types. Additive prop releases can retain the compatibility version. A slot or room layout change requires a scene migration or an explicit scene reset.
