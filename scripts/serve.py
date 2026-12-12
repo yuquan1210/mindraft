@@ -10,7 +10,7 @@ from time import time_ns
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from scripts.memory_state import load_memory
-from scripts.note_graph import render_note_graph
+from scripts.note_graph import build_note_graph, note_graph_id
 from scripts.note_sections import SECTION_ID, SECTION_ROUTE, read_section_bodies, section_href
 from scripts.recent_notes import build_note_catalog, index_note_documents, unique_sections
 from scripts.related_notes import related_sections
@@ -23,8 +23,8 @@ def _render_note_reader(entry, entries, bodies, links, context, heading):
     section_id = entry["section_id"]
     filename = Path(entry["source"]).stem
     category = escape(" / ".join(filter(None, (entry["category"], entry["subcategory"]))))
-    graph_href = section_href(section_id, query="&".join(filter(None, (context, "view=graph"))))
-    graph_link = f'<a class="note-graph-link" href="{escape(graph_href)}">查看关系图</a>' if links else ""
+    graph_query = "&".join(filter(None, (f'note={note_graph_id(entry["source"])}', context)))
+    graph_link = f'<a class="note-graph-link" href="/relationships.html?{escape(graph_query)}">查看关系图</a>'
     related_items = []
     for target, reason in links[:5]:
         target_title = escape(target["title"] or Path(target["source"]).stem)
@@ -49,9 +49,12 @@ def _render_note_reader(entry, entries, bodies, links, context, heading):
 
 def make_handler(config, dashboard_dir):
     dashboard_dir = Path(dashboard_dir).resolve()
-    ai_notes_dir = (Path(config["notes_vault_path"]).expanduser() / "ai_notes").resolve()
+    vault = Path(config["notes_vault_path"]).expanduser()
+    ai_notes_dir = (vault / "ai_notes").resolve()
+    raw_dir = vault / "raw_notes"
     memory_path = get_memory_path(config)
     note_index_path = get_ai_note_index_path(config)
+    relationships_path = get_relationships_path(config)
     world = config.get("pixel_world", {})
     world = world if isinstance(world, dict) else {"enabled": False}
     renderer = world.get("renderer", "pixel_world")
@@ -99,6 +102,10 @@ def make_handler(config, dashboard_dir):
                 return self._send_note_section(route.removeprefix(SECTION_ROUTE), request.query)
             if route == "/runtime-config.json":
                 return self._send_content(runtime_config, "application/json; charset=utf-8")
+            if route == "/note-graph.json":
+                graph = build_note_graph(raw_dir, ai_notes_dir, note_index_path, relationships_path)
+                return self._send_content(json.dumps(graph, ensure_ascii=False).encode("utf-8"),
+                                          "application/json; charset=utf-8")
             if route == "/note-catalog.json":
                 try:
                     memory = load_memory(memory_path)
@@ -137,28 +144,18 @@ def make_handler(config, dashboard_dir):
             search = f"?{context}" if context else ""
             filename = Path(entry["source"]).stem
             heading = escape(entry["title"] or filename)
-            related = related_sections(get_relationships_path(config), ai_notes_dir, indexed, documents, path,
+            related = related_sections(relationships_path, ai_notes_dir, indexed, documents, path,
                                        {section_id: bodies[section_id]})
-            links = related.get(section_id, [])
-            graph_view = params.get("view") == ["graph"]
-            if graph_view:
-                content = render_note_graph(entry, links, context)
-                back_url, back_label = section_href(section_id, query=context), "返回段落"
-                title = f"{heading} · 笔记关系图"
-                graph_script = '<script type="module" src="/note-graph.mjs"></script>' if links else ""
-            else:
-                content = _render_note_reader(entry, entries, bodies, links, context, heading)
-                back_url, back_label = f"/notes.html{search}", "返回分类笔记"
-                title, graph_script = heading, ""
+            content = _render_note_reader(entry, entries, bodies, related.get(section_id, []), context, heading)
             markdown_url = quote(f"/ai_notes/{path.as_posix()}")
             page = f"""<!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Mindraft</title><script src="/theme.js?v=20261211"></script>{graph_script}
+<title>{heading} · Mindraft</title><script src="/theme.js?v=20261211"></script>
 <link rel="stylesheet" href="/style.css?v=20261212-graph"></head>
 <body><main class="page-width note-document">
 <header class="note-reader-toolbar">
-<a class="icon-button" data-icon="back" href="{escape(back_url)}" aria-label="{back_label}" title="{back_label}"></a>
+<a class="icon-button" data-icon="back" href="/notes.html{escape(search)}" aria-label="返回分类笔记" title="返回分类笔记"></a>
 <span class="note-meta">{escape(filename)}</span>
 <div class="note-reader-actions">
 <a class="icon-button" data-icon="file" href="{markdown_url}" aria-label="查看 Markdown 文件" title="查看 Markdown 文件"></a>

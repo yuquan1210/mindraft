@@ -109,7 +109,7 @@ def check_dashboard(page, base_url, output, width):
     expect(page.locator("#active-tags-list li")).to_have_count(1)
     expect(page.locator("#active-tags-list li")).to_contain_text("晚间写作")
     expect(page.locator("#active-tags-list .tag-count")).to_have_text("3 篇")
-    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记"])
+    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记", "关系图"])
     expect(page.locator(".site-header time")).to_have_count(0)
     expect(page.get_by_role("heading", name="五域观察")).to_be_visible()
     expect(page.get_by_role("heading", name="记忆档案")).to_be_visible()
@@ -197,7 +197,7 @@ def check_note_browser(browser, base_url, output):
     expect(page).to_have_url(f"{base_url.rstrip('/')}/notes.html")
     expect(page.get_by_role("heading", name="分类笔记", level=1)).to_be_visible()
     expect(page.get_by_role("link", name="分类笔记")).to_have_attribute("aria-current", "page")
-    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记"])
+    expect(page.locator(".site-header nav a")).to_have_text(["概览", "分类笔记", "关系图"])
     listing = page.locator("#note-browser-list")
     expect(listing.locator("li")).to_have_count(50)
     assert not any(path.startswith(("/fixtures/", "/assets/", "/vendor/", "/data/scene.json"))
@@ -344,6 +344,19 @@ def check_single_file_note_browser(browser, output):
             page.close()
 
 
+def graph_point(page, title):
+    """Locate a note on the unzoomed graph for real pointer interaction."""
+    return page.evaluate("""async title => {
+        const { layoutNoteGraph } = await import('/note-graph-layout.mjs');
+        const data = await fetch('/note-graph.json').then(response => response.json());
+        const { positions, width, height } = layoutNoteGraph(data.nodes, data.edges);
+        const { width: w, height: h } = document.querySelector('#graph-canvas').getBoundingClientRect();
+        const scale = Math.max(0.015, Math.min((w - 26) / width, (h - 46) / height, 1.8));
+        const point = positions.get(data.nodes.find(note => note.title === title).id);
+        return { x: point.x * scale + (w - width * scale) / 2, y: point.y * scale + (h - height * scale) / 2 + 6 };
+    }""", title)
+
+
 def check_related_note_browser(browser, output):
     with TemporaryDirectory() as vault:
         def section(filename, title, text):
@@ -392,39 +405,70 @@ def check_related_note_browser(browser, output):
             expect(related.get_by_role("link", name="拟定工具交接表")).to_have_attribute("href", first)
             page.get_by_role("link", name="查看关系图").press("Enter")
             expect(page.get_by_role("heading", name="笔记关系图")).to_be_visible()
-            expect(page.locator(".relationship-branch time")).to_have_text(["2026-12-01", "2026-12-09"])
-            selections = page.get_by_role("button", name="关联理由")
-            expect(selections.first).to_have_attribute("aria-pressed", "true")
-            expect(page.locator(".relationship-reason:visible")).to_have_text(reasons[("2026-12-01", "2026-12-04")])
-            selections.last.press("Space")
-            expect(selections.last).to_have_attribute("aria-pressed", "true")
-            expect(selections.first).to_have_attribute("aria-pressed", "false")
-            expect(page.locator(".relationship-reason:visible")).to_have_text(reasons[("2026-12-04", "2026-12-09")])
+            expect(page.get_by_role("status")).to_have_text("4 篇笔记 · 3 条已核验关联")
+            expect(page.get_by_role("heading", name="2026-12-04")).to_be_visible()
+            detail = page.locator("#graph-detail")
+            expect(detail).to_contain_text("工具借还登记表")
+            detail.get_by_role("button", name="2026-12-09").press("Space")
+            expect(detail.get_by_role("heading", name="关联理由")).to_be_visible()
+            expect(detail).to_contain_text(reasons[("2026-12-04", "2026-12-09")])
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-            page.screenshot(path=output / "note-graph-mobile.png", full_page=True)
-            page.get_by_role("link", name="交接表正式启用").press("Enter")
+            page.screenshot(path=output / "global-graph-edge-mobile.png", full_page=True)
+            detail.get_by_role("link", name="交接表正式启用").press("Enter")
             expect(page).to_have_url(base_url + third)
             expect(page.locator("section:target h1")).to_have_text("交接表正式启用")
-            page.go_back()
-            page.get_by_role("link", name="返回段落").click()
-            expect(page).to_have_url(base_url + second)
-
-            graph_url = base_url + other.replace("#", "?view=graph#")
-            page.goto(graph_url)
-            expect(page.get_by_text("这个段落暂无已核验的关联。")).to_be_visible()
-            expect(page.locator(".relationship-map")).to_have_count(0)
-            page.screenshot(path=output / "note-graph-empty-mobile.png", full_page=True)
             page.goto(base_url + other)
             expect(related).to_have_count(0)
             expect(page.get_by_role("link", name="返回分类笔记")).to_have_attribute("href", "/notes.html")
             page.screenshot(path=output / "related-notes-empty-mobile.png", full_page=True)
             page.close()
 
-            static_page = browser.new_page(java_script_enabled=False)
-            static_page.goto(base_url + second.replace("#", "?view=graph#"))
-            expect(static_page.locator(".relationship-reason:visible")).to_have_count(2)
-            expect(static_page.get_by_role("link", name="交接表正式启用")).to_have_attribute("href", third)
-            static_page.close()
+            desktop = browser.new_page(viewport={"width": 1200, "height": 840}, color_scheme="light")
+            desktop.goto(base_url)
+            desktop.get_by_role("link", name="关系图", exact=True).click()
+            expect(desktop.get_by_role("status")).to_have_text("4 篇笔记 · 3 条已核验关联")
+            canvas = desktop.locator("#graph-canvas")
+            second_point = graph_point(desktop, "2026-12-04")
+            third_point = graph_point(desktop, "2026-12-09")
+            canvas.hover(position=second_point)
+            inspector = desktop.locator("#graph-detail")
+            expect(inspector.get_by_role("heading", name="2026-12-04")).to_be_visible()
+            expect(inspector).to_contain_text("工具借还登记表")
+            desktop.screenshot(path=output / "global-graph-hover-desktop.png", full_page=True)
+            midpoint = {axis: (second_point[axis] + third_point[axis]) / 2 for axis in ("x", "y")}
+            canvas.click(position=midpoint)
+            expect(inspector).to_contain_text(reasons[("2026-12-04", "2026-12-09")])
+            snapshot = canvas.evaluate("canvas => canvas.toDataURL()")
+            desktop.get_by_role("button", name="放大", exact=True).click()
+            assert canvas.evaluate("canvas => canvas.toDataURL()") != snapshot
+            desktop.get_by_role("button", name="适应画布").click()
+            desktop.get_by_label("定位笔记").select_option(label="2026-12-05")
+            expect(inspector.get_by_role("link", name="另一家店的工具登记")).to_have_attribute("href", other)
+            expect(inspector.get_by_text("关联笔记", exact=True)).to_have_count(0)
+            snapshot = canvas.evaluate("canvas => canvas.toDataURL()")
+            area = canvas.bounding_box()
+            desktop.mouse.move(area["x"] + 32, area["y"] + 76)
+            desktop.mouse.down()
+            desktop.mouse.move(area["x"] + 72, area["y"] + 108)
+            desktop.mouse.up()
+            assert canvas.evaluate("canvas => canvas.toDataURL()") != snapshot
+            expect(inspector.get_by_role("heading", name="2026-12-05")).to_be_visible()
+            desktop.close()
+
+            touch = browser.new_page(viewport={"width": 390, "height": 860}, has_touch=True)
+            touch.goto(f"{base_url}/relationships.html")
+            expect(touch.get_by_role("status")).to_have_text("4 篇笔记 · 3 条已核验关联")
+            touch.locator("#graph-canvas").tap(position=graph_point(touch, "2026-12-05"))
+            expect(touch.locator("#graph-detail").get_by_role("heading", name="2026-12-05")).to_be_visible()
+            touch.close()
+
+    with sample_server() as base_url:
+        empty = browser.new_page(viewport={"width": 390, "height": 760}, color_scheme="dark")
+        empty.goto(f"{base_url}/relationships.html")
+        expect(empty.get_by_role("status")).to_have_text("暂无可显示的笔记。")
+        expect(empty.locator("#graph-canvas")).to_be_hidden()
+        empty.screenshot(path=output / "global-graph-empty-mobile.png", full_page=True)
+        empty.close()
 
 
 def check_theme_switch(browser, base_url, output):

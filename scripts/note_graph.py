@@ -1,63 +1,62 @@
-"""Render a section's verified neighbors as a note-centered graph."""
+"""Build the vault-wide graph from generated metadata and verified relationships."""
 
-from html import escape
+from collections import defaultdict
+from hashlib import sha256
 from pathlib import Path
+from urllib.parse import quote
 
 from scripts.note_sections import section_href
-from scripts.recent_notes import journal_date
+from scripts.recent_notes import index_note_documents, journal_date, unique_sections
+from scripts.related_notes import verified_related_pairs
 
 
-def _title(entry):
-    return entry["title"] or Path(entry["source"]).stem
+def note_graph_id(source: str) -> str:
+    return sha256(source.encode("utf-8")).hexdigest()[:32]
 
 
-def _date(entry):
-    return journal_date(Path(entry["source"]).name)
+def build_note_graph(raw_dir, ai_notes_dir, index_path, relationships_path):
+    indexed = index_note_documents(ai_notes_dir, index_path, read_only=True)
+    sections = unique_sections(indexed)
+    sources = defaultdict(list)
+    for path in raw_dir.glob("*.md"):
+        if not path.is_symlink() and path.is_file():
+            sources.setdefault(f"raw_notes/{path.name}", [])
 
+    section_cards = {}
+    for path, (_, entries) in indexed.items():
+        for entry in entries:
+            source = entry["source"]
+            section_id = entry.get("section_id")
+            href = section_href(section_id) if section_id in sections else quote(f"/ai_notes/{path.as_posix()}")
+            card = {
+                "title": entry["title"] or Path(source).stem,
+                "category": entry["category"],
+                "subcategory": entry["subcategory"],
+                "summary": entry["summary"],
+                "href": href,
+            }
+            sources[source].append(card)
+            if section_id in sections:
+                section_cards[section_id] = card
 
-def _neighbor_order(link):
-    entry, _ = link
-    date = _date(entry)
-    return date is None, date or "", _title(entry).casefold(), entry["section_id"]
+    source_ids = {source: note_graph_id(source) for source in sources}
+    nodes = [
+        {"id": source_ids[source], "title": Path(source).stem, "date": journal_date(Path(source).name),
+         "sections": sources[source]}
+        for source in sorted(sources, key=lambda item: (journal_date(Path(item).name) is None, item))
+    ]
 
-
-def _note_card(entry, context, *, current=False):
-    title = escape(_title(entry))
-    href = escape(section_href(entry["section_id"], query=context))
-    date = _date(entry)
-    metadata = f'<time datetime="{date}">{date}</time>' if date else escape(Path(entry["source"]).stem)
-    label = '<span class="relationship-current">当前段落</span>' if current else ""
-    return (f'<a class="relationship-note" href="{href}">{label}'
-            f'<span class="relationship-date">{metadata}</span><strong>{title}</strong></a>')
-
-
-def render_note_graph(entry, links, context):
-    """Use the same fingerprint-checked edges as the reader's related links."""
-    header = f'<section id="{entry["section_id"]}" class="note-reader-section"><h1>笔记关系图</h1>'
-    if not links:
-        return f'{header}<p class="relationship-empty">这个段落暂无已核验的关联。</p></section>'
-
-    branches = []
-    for target, reason in sorted(links, key=_neighbor_order):
-        target_id = target["section_id"]
-        title = escape(_title(target))
-        reason_id = f"relationship-reason-{target_id}"
-        branches.append(f"""
-<li class="relationship-branch">
-  <div class="relationship-wire">
-    <button type="button" class="relationship-select" hidden aria-pressed="false"
-      aria-controls="{reason_id}" aria-label="查看与「{title}」的关联理由" title="查看关联理由"></button>
-  </div>
-  <div class="relationship-card">
-    {_note_card(target, context)}
-    <p id="{reason_id}" class="relationship-reason">{escape(reason)}</p>
-  </div>
-</li>""")
-
-    return f"""{header}
-<div class="relationship-map">
-  <div class="relationship-origin"><div class="relationship-card">
-    {_note_card(entry, context, current=True)}
-  </div></div>
-  <ol class="relationship-branches" aria-label="按日期排列的相关段落">{''.join(branches)}</ol>
-</div></section>"""
+    edges = defaultdict(list)
+    for left, right, reason in verified_related_pairs(relationships_path, ai_notes_dir, indexed, sections):
+        left_id = source_ids[sections[left][1]["source"]]
+        right_id = source_ids[sections[right][1]["source"]]
+        if left_id > right_id:
+            left_id, right_id = right_id, left_id
+            left, right = right, left
+        edges[(left_id, right_id)].append({
+            "reason": reason,
+            "sections": [{"title": section_cards[key]["title"], "href": section_cards[key]["href"]}
+                         for key in (left, right)],
+        })
+    return {"nodes": nodes, "edges": [{"source": left, "target": right, "reasons": reasons}
+                                    for (left, right), reasons in sorted(edges.items())]}
