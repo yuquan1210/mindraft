@@ -51,6 +51,7 @@ def test_fixture_distinguishes_shape_errors_from_scene_semantics(validators, cas
 
 def test_bundled_images_match_the_manifest():
     manifest = source_documents()["manifest"]
+    scale = manifest.get("sprite_scale", 1)
     sprites = [*manifest["rooms"].values(), *manifest["props"].values()]
     for character in manifest["characters"].values():
         sprites.append({
@@ -61,4 +62,4 @@ def test_bundled_images_match_the_manifest():
     for sprite in sprites:
         data = (DASHBOARD / "assets" / sprite["src"]).read_bytes()
         assert data[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
-        assert struct.unpack(">II", data[16:24]) == (sprite["width"], sprite["height"])
+        assert struct.unpack(">II", data[16:24]) == (sprite["width"] * scale, sprite["height"] * scale)

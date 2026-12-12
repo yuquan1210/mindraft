@@ -20,9 +20,11 @@ raw_notes/*.md → 分类重写的 ai_notes/ → 增量记忆与历史归档 →
 
 示例素材随仓库提供，展示无需 API key、笔记、分析输出或外网。将 `config.yml` 中的 `pixel_world.enabled` 设为 `false` 可关闭场景生成，重启服务后也会隐藏 Dashboard 上的工作室。离线示例也可通过 [独立预览](http://127.0.0.1:8765/world-preview.html) 查看。如果修改过 `dashboard_port`，请用相应端口。
 
-默认运行和 `python run.py --analyze` 会利用近期记忆安排角色动作。持续阅读或养护植物等有明确依据的习惯，可以给空槽添一件物件。每次更新最多添一件，保留角色、房间和旧物件。满槽或缺少合适素材时仍可更新行为。场景可能跨多篇笔记保持不变。
+默认运行和 `python run.py --analyze` 会利用近期记忆安排角色动作。Option A 工作室带有 25 件可用物件，起始摆放书桌和茶桌，另有六个空槽。阅读、养护植物等有明确依据的持续习惯可以给空槽添一件物件。每次更新最多添一件，保留角色、房间和旧物件。满槽或缺少合适素材时仍可更新行为。场景可能跨多篇笔记保持不变。
 
-成功状态和演化记录一起保存在 vault 的 `.mindraft/scene_state.json`，兼容原有 4B 状态。Dashboard 读取 `dashboard/data/scene.json`。场景输入相同时复用原场景，此时 `--analyze` 可以从状态恢复缺失或损坏的导出，跳过导演调用。可以用 `--dry-run` 试跑并验证导演输出，场景状态和导出均保持原样。导演更新失败时保留上一次成功场景。状态损坏或素材版本不兼容时请查看 `logs/process_log.jsonl`，并使用备份状态或恢复兼容素材。
+成功状态和演化记录一起保存在 vault 的 `.mindraft/scene_state.json`。Dashboard 读取 `dashboard/data/scene.json`。场景输入相同时复用原场景，此时 `--analyze` 可以从状态恢复缺失或损坏的导出，跳过导演调用。可以用 `--dry-run` 试跑并验证导演输出，场景状态和导出均保持原样。导演更新失败时保留上一次成功场景。
+
+从旧工作室切换到 Option A 时，如果愿意重新开始房间演化，运行 `python run.py --reset-world`。这条命令清空场景状态、场景演化记录和 Dashboard 的场景导出。下次运行 `python run.py --analyze` 或默认流程时，导演会根据现有记忆生成新场景。原始笔记、记忆和已生成的笔记分析继续用于新工作室。
 
 渲染使用仓库随附的 [KAPLAY 3001.0.19](dashboard/vendor/kaplay-3001.0.19/README.md)。
 

@@ -6,12 +6,18 @@
   },
   {
     "name": "manifest mismatch",
-    "document": "scene", "path": ["manifest_version"], "value": "2.0.0",
+    "document": "scene", "path": ["manifest_version"], "value": "1.0.0",
     "schema_valid": true, "error": "incompatible asset manifest"
   },
   {
     "name": "unreachable station",
-    "document": "scene", "path": ["room", "grid", 7], "value": "###########.####",
+    "document": "scene", "path": ["room", "grid"],
+    "value": [
+      "################", "################", "################",
+      "#....#.........#", "#....#.........#", "#....#.........#", "#....#.........#",
+      "#....#.........#", "#....#.........#", "#....#.........#", "#....#.........#",
+      "################"
+    ],
     "schema_valid": true, "error": "Unreachable station"
   },
   {
@@ -31,7 +37,7 @@
   },
   {
     "name": "path outside asset directory",
-    "document": "manifest", "path": ["rooms", "studio", "src"], "value": "../studio.png",
+    "document": "manifest", "path": ["rooms", "studio-option-a", "src"], "value": "../studio.png",
     "schema_valid": false, "error": "Expected a local PNG asset"
   },
   {

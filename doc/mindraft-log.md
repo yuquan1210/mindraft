@@ -1071,3 +1071,25 @@ Phase 4A 先验证引擎固定版本、最小素材与动作适配、默认示�
 - 图复用段落指纹核验，将同两篇原笔记的多条片段关系归并为一条边，保留每条理由及段落链接。初次处理前的笔记、无有效边的笔记和旧拆分布局的笔记均可在图中定位。无笔记时显示空状态。后端读取原笔记文件名、生成笔记元数据和核验所需的生成段落。图接口提供预览元数据、链接和核验理由。
 - Chrome 使用真实 vault 的既有产物，逐一核对全部 21 篇原笔记对应一个节点，35 条片段核验理由归并为 30 条边。以跨三个日期的 Mindraft 项目验证 1200px 桌面悬停、390px 触屏轻点、理由、段落定位和分类上下文。零模型调用，原笔记、生成文件和分析状态的 SHA-256 对比一致。见[真实全库桌面图](screenshots/phase-5d-relationship-graph/real-vault-global-desktop.png)和[真实全库移动端图](screenshots/phase-5d-relationship-graph/real-vault-global-mobile.png)，内容逐字脱敏。
 - `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 114 项。`node --test tests/world/scene.test.mjs tests/world/note_graph_layout.test.mjs` 通过 12 项，覆盖小型图形和 5,000 节点坐标。`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-global-graph-browser` 通过，合成工具交接表场景覆盖独立导航、悬停、选边、触屏、缩放、拖拽和空状态。见[合成笔记悬停详情](screenshots/phase-5d-relationship-graph/synthetic-global-hover-desktop.png)、[合成关联理由](screenshots/phase-5d-relationship-graph/synthetic-global-edge-mobile.png)和[空 vault](screenshots/phase-5d-relationship-graph/synthetic-global-empty-mobile.png)。`.venv/bin/python -m tests.fixtures.vaults.scale_check --notes 1000 --single-file` 和 5,000 篇场景通过，两次读取分别包含 1,011 和 5,011 个节点。Chrome 另验证 5,000 个合成节点可绘制、定位及缩放。
+
+### 2026-12-12 Option A 工作室首个可用版本
+
+- 使用 16×12 格的工作室接入 Option A 背景、四帧角色及 25 件原生尺寸物件。新场景从书桌和茶桌起步，预留六个由记忆驱动的空槽。沿用逐次最多新增一件、槽位和可达性检查、满槽后继续更新行为的规则。
+- 新布局使用 v1 JSON Schema 与清单兼容版本 `2.0.0`。兼容的后续素材批次可追加稳定 ID。新增独立命令 `python run.py --reset-world`，在进程锁内清空场景状态、场景演化历史和场景导出。用户授权以现有记忆重新开始房间演化，采用先验证再原子发布的方式切换了本地工作室。
+- 使用 `scripts.memory_state.load_memory` 读取真实 vault 记忆的隔离副本，重置副本旧场景后执行 `scripts.scene.generate_scene`。DeepSeek `deepseek-v4-flash` 处理一个真实记忆样本，一次请求，无重试，成功生成第 1 个修订、两件起始物件和六步合法剧本。相同输入重跑零模型调用。单独用合成记忆中的持续拉伸信号调用同一模型，一次请求，无重试，选择 `stretching-mat`。发布前后核对原记忆 SHA-256 一致。
+- `.venv/bin/python -m pytest -q tests/ --ignore=tests/test_llm_real.py` 通过 115 项；`node --test tests/world/*.test.mjs` 通过 12 项；`.venv/bin/python -m tests.world.browser_smoke --channel chrome --output /tmp/mindraft-option-a-release/browser-smoke` 通过 800px 和 1200px 浏览器检查。通过本地 Dashboard 复核真实导出和合成习惯的实际渲染，私密文本排除在截图外。见[真实记忆生成的房间](screenshots/pixel-world-option-a/real-vault-room.png)、[拉伸习惯新增物件](screenshots/pixel-world-option-a/stretching-habit-room.png)与[渲染异常时的静态预览](screenshots/pixel-world-option-a/static-fallback-800.png)。
+
+### Option A Dashboard 像素复核
+
+- 复核发现，初版用最近邻将原画直接缩为 256×192，导致灯具、角色轮廓和地板接缝断续。重新对原画执行带滤波的缩小。房间、角色和道具统一使用 2× PNG，清单继续按原始逻辑坐标记录尺寸和槽位。
+- KAPLAY 在 512×384 的画布上绘制，由 CSS 适配实际窗口。角色与道具位置按同一比例绘制，气泡按逻辑房间尺寸定位。PNG 读取会重新验证浏览器缓存。通过 390px、800px 和 1200px 检查真实 Dashboard，并在 DPR 2 下复查窄屏和桌面显示。
+- 离线 Python 115 项、Node 13 项和 Chrome 浏览器 smoke 通过。兼容性测试确认 1× 与 2× 素材的场景编译结果一致。素材尺寸测试与浏览器画布尺寸检查覆盖 2× 绘制。
+
+### Option A 提升素材分辨率
+
+- 对比 2× 滤波版、4× 滤波版和 4× 最近邻版在 390px、800px、1200px 的实际 Dashboard 表现。4× 最近邻导出保留了灯具、笔记和角色轮廓的细节。房间画布采用 1024×768，角色和 25 件道具使用相同倍率。
+- 逻辑房间和槽位继续使用既有坐标。1×、2× 与 4× 素材通过同一场景编译验证。浏览器检查确认 4× 素材可播放并正常降级。
+
+### Option A 家具比例校准
+
+- 按用户选择的紧凑方案调整书桌，并进一步缩小茶桌及茶具、阅读扶手椅。三件的逻辑 PNG 尺寸分别为 34×35、19×14、22×25。使用同一地面基准展示 16×24 角色、三件校准素材和 26×38 书架，作为后续批次的比例参考。见 [Dashboard 同一地面基准的比例截图](screenshots/pixel-world-option-a/furniture-scale.png)。

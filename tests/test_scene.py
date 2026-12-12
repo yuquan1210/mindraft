@@ -155,19 +155,26 @@ def test_adds_one_prop_then_updates_behavior_and_restores_projection(world):
 
 def test_full_room_keeps_inventory_through_twenty_updates(world):
     config, state_path, export, director, _ = world
-    first = {**behavior(), "add_prop": {"slot_id": "east_wall", "asset_id": "bookshelf"}}
-    second = {**behavior(), "add_prop": {"slot_id": "west_corner", "asset_id": "plant_stand"}}
-    director.chat_json.return_value = first
-    scene.generate_scene(config, memory_for())
-    director.chat_json.return_value = second
-    scene.generate_scene(config, memory_for(value="每天给室内的绿植浇水。"))
+    props = {
+        "east_wall": "bookshelf",
+        "west_corner": "plant_stand",
+        "back_center": "reading-chair",
+        "east_corner": "hiking-kit",
+        "west_wall": "laundry-basket",
+        "south_wall": "stretching-mat",
+    }
+    for slot_id, asset_id in props.items():
+        addition = {"slot_id": slot_id, "asset_id": asset_id}
+        director.chat_json.return_value = {**behavior(), "add_prop": addition}
+        scene.generate_scene(config, memory_for(value=f"最近的习惯：{asset_id}。"))
+        assert scene._read_json(state_path)["evolution_log"][-1]["changes"]["add_prop"] == addition
     full = scene._read_json(state_path)
     assert len(full["scene"]["props"]) == len(full["scene"]["room"]["slots"])
-    assert full["evolution_log"][-1]["changes"] == {"add_prop": second["add_prop"]}
 
-    for revision in range(3, 23):
+    for revision in range(len(props) + 1, len(props) + 21):
         response = behavior(description=f"继续写作，第 {revision} 次修订。")
-        director.chat_json.side_effect = [first, response] if revision == 3 else None
+        occupied = {"slot_id": "east_wall", "asset_id": "bookshelf"}
+        director.chat_json.side_effect = [{**response, "add_prop": occupied}, response] if revision == len(props) + 1 else None
         director.chat_json.return_value = response
         memory = memory_for(value=f"第 {revision} 次记下写作进度。")
         scene.generate_scene(config, memory)
@@ -177,8 +184,8 @@ def test_full_room_keeps_inventory_through_twenty_updates(world):
         assert set(state["evolution_log"][-1]["changes"]) == {"description"}
         catalog = json.loads(director.chat_json.call_args.kwargs["user"])["catalog"]
         assert catalog["available_props"] == {}
-    assert director.chat_json.call_count == 23
-    assert state["evolution_log"][:2] == full["evolution_log"]
+    assert director.chat_json.call_count == len(props) + 21
+    assert state["evolution_log"][:len(props)] == full["evolution_log"]
     assert scene._read_json(export) == state["scene"]
 
 
@@ -223,7 +230,7 @@ def test_invalid_director_retries_and_keeps_prior_scene(world, invalid):
 def test_disconnected_fixed_room_is_rejected_before_call(world):
     fixture = scene._read_json(scene.DASHBOARD_DIR / "fixtures" / "studio-scene.json")
     manifest = scene._read_json(scene.DASHBOARD_DIR / "assets" / "assets_manifest.json")
-    fixture["room"]["grid"][3:11] = ["#.......#......#"] * 8
+    fixture["room"]["grid"][3:11] = ["#....#.........#"] * 8
     with pytest.raises(ValueError, match="不可达"):
         scene._scene_catalog(fixture, manifest, scene.DASHBOARD_DIR / "assets")
 
@@ -325,3 +332,28 @@ def test_rebuild_clears_scene_and_preserves_raw_notes(world):
     removed = utils.reset_analysis_state(config)
     assert set(removed) == {str(state_path), str(export)}
     assert raw.read_text(encoding="utf-8") == "原始笔记"
+
+
+def test_reset_world_allows_clean_restart_without_clearing_notes_or_memory(world):
+    config, state_path, export, director, _ = world
+    memory = memory_for()
+    paths = {
+        utils.get_memory_path(config): json.dumps(memory),
+        state_path.parents[1] / "raw_notes" / "note.md": "原始笔记",
+        state_path.parents[1] / "ai_notes" / "analysis.md": "分析产物",
+        export.with_name("summaries.json"): "{}",
+    }
+    for path, content in paths.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    scene.generate_scene(config, memory)
+    scene.generate_scene(config, memory_for(value="复盘写作习惯。"))
+
+    utils.reset_world_state(config)
+    utils.reset_world_state(config)
+    assert not state_path.exists() and not export.exists()
+    director.chat_json.reset_mock()
+    scene.generate_scene(config, memory)
+    assert scene._read_json(state_path)["revision"] == 1
+    assert json.loads(director.chat_json.call_args.kwargs["user"])["current_behavior"] is None
+    assert all(path.read_text(encoding="utf-8") == content for path, content in paths.items())

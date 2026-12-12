@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "tile_size": 16,
+  "sprite_scale": 4,
   "rooms": {
-    "studio": {
+    "studio-option-a": {
       "src": "studio.png",
       "width": 256,
       "height": 192
@@ -16,41 +17,247 @@
       "frame_height": 24,
       "frames": 4,
       "animations": {
-        "idle": [0],
-        "walk": [1, 2],
-        "interact": [3],
-        "emote": [3]
+        "idle": [
+          0
+        ],
+        "walk": [
+          1,
+          2
+        ],
+        "interact": [
+          3
+        ],
+        "emote": [
+          3
+        ]
       }
     }
   },
   "props": {
     "writing_desk": {
       "src": "desk.png",
-      "width": 48,
-      "height": 32,
+      "width": 34,
+      "height": 35,
       "slot_type": "surface",
-      "interactions": ["write"]
+      "interactions": [
+        "write"
+      ]
     },
     "tea_table": {
       "src": "tea.png",
-      "width": 32,
-      "height": 24,
+      "width": 19,
+      "height": 14,
       "slot_type": "surface",
-      "interactions": ["sip"]
+      "interactions": [
+        "sip"
+      ]
     },
     "bookshelf": {
       "src": "bookshelf.png",
-      "width": 32,
-      "height": 32,
+      "width": 26,
+      "height": 38,
       "slot_type": "surface",
-      "interactions": ["read"]
+      "interactions": [
+        "read"
+      ]
     },
     "plant_stand": {
       "src": "plant-stand.png",
-      "width": 24,
-      "height": 30,
+      "width": 21,
+      "height": 34,
       "slot_type": "surface",
-      "interactions": ["tend"]
+      "interactions": [
+        "tend"
+      ]
+    },
+    "reading-chair": {
+      "src": "reading-chair.png",
+      "width": 22,
+      "height": 25,
+      "slot_type": "surface",
+      "interactions": [
+        "read"
+      ]
+    },
+    "record-player": {
+      "src": "record-player.png",
+      "width": 37,
+      "height": 40,
+      "slot_type": "surface",
+      "interactions": [
+        "listen"
+      ]
+    },
+    "stretching-mat": {
+      "src": "stretching-mat.png",
+      "width": 42,
+      "height": 24,
+      "slot_type": "surface",
+      "interactions": [
+        "stretch"
+      ]
+    },
+    "kitchen-prep-cart": {
+      "src": "kitchen-prep-cart.png",
+      "width": 35,
+      "height": 37,
+      "slot_type": "surface",
+      "interactions": [
+        "cook"
+      ]
+    },
+    "pour-over-coffee": {
+      "src": "pour-over-coffee.png",
+      "width": 32,
+      "height": 28,
+      "slot_type": "surface",
+      "interactions": [
+        "brew"
+      ]
+    },
+    "laundry-basket": {
+      "src": "laundry-basket.png",
+      "width": 24,
+      "height": 27,
+      "slot_type": "surface",
+      "interactions": [
+        "fold"
+      ]
+    },
+    "cleaning-caddy": {
+      "src": "cleaning-caddy.png",
+      "width": 20,
+      "height": 21,
+      "slot_type": "surface",
+      "interactions": [
+        "clean"
+      ]
+    },
+    "sketching-easel": {
+      "src": "sketching-easel.png",
+      "width": 28,
+      "height": 38,
+      "slot_type": "surface",
+      "interactions": [
+        "sketch"
+      ]
+    },
+    "sewing-station": {
+      "src": "sewing-station.png",
+      "width": 29,
+      "height": 40,
+      "slot_type": "surface",
+      "interactions": [
+        "sew"
+      ]
+    },
+    "guitar-stand": {
+      "src": "guitar-stand.png",
+      "width": 15,
+      "height": 36,
+      "slot_type": "surface",
+      "interactions": [
+        "play"
+      ]
+    },
+    "photography-kit": {
+      "src": "photography-kit.png",
+      "width": 30,
+      "height": 24,
+      "slot_type": "surface",
+      "interactions": [
+        "review_photos"
+      ]
+    },
+    "bedtime-table": {
+      "src": "bedtime-table.png",
+      "width": 24,
+      "height": 40,
+      "slot_type": "surface",
+      "interactions": [
+        "wind_down"
+      ]
+    },
+    "baking-station": {
+      "src": "baking-station.png",
+      "width": 38,
+      "height": 28,
+      "slot_type": "surface",
+      "interactions": [
+        "bake"
+      ]
+    },
+    "hiking-kit": {
+      "src": "hiking-kit.png",
+      "width": 32,
+      "height": 29,
+      "slot_type": "surface",
+      "interactions": [
+        "pack"
+      ]
+    },
+    "watercolor-set": {
+      "src": "watercolor-set.png",
+      "width": 32,
+      "height": 32,
+      "slot_type": "surface",
+      "interactions": [
+        "paint"
+      ]
+    },
+    "knitting-basket": {
+      "src": "knitting-basket.png",
+      "width": 25,
+      "height": 24,
+      "slot_type": "surface",
+      "interactions": [
+        "knit"
+      ]
+    },
+    "chess-table": {
+      "src": "chess-table.png",
+      "width": 31,
+      "height": 34,
+      "slot_type": "surface",
+      "interactions": [
+        "play"
+      ]
+    },
+    "meditation-cushion": {
+      "src": "meditation-cushion.png",
+      "width": 31,
+      "height": 19,
+      "slot_type": "surface",
+      "interactions": [
+        "meditate"
+      ]
+    },
+    "laptop-dock": {
+      "src": "laptop-dock.png",
+      "width": 30,
+      "height": 25,
+      "slot_type": "surface",
+      "interactions": [
+        "work"
+      ]
+    },
+    "keyboard-piano": {
+      "src": "keyboard-piano.png",
+      "width": 42,
+      "height": 28,
+      "slot_type": "surface",
+      "interactions": [
+        "play"
+      ]
+    },
+    "seedling-tray": {
+      "src": "seedling-tray.png",
+      "width": 27,
+      "height": 23,
+      "slot_type": "surface",
+      "interactions": [
+        "tend"
+      ]
     }
   }
 }
